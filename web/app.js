@@ -204,6 +204,8 @@ function handle(m) {
     case 'cgo': callGo(m); break;
     case 'csig': callSignal(m); break;
     case 'cend': callEnded(m); break;
+    case 'cmoving': callMoving(m.id); break;
+    case 'pcall': pcallInfo = m.id ? m : null; renderPcall(); break;
     case 'cerr': callErr(m.msg); break;
     case 'msgs': if (m.chat !== current) break;
       msgs.clear(); chatMasked = !!m.masked; more = !!m.more;
@@ -296,6 +298,7 @@ function applyDoodle() {
   if (d) document.documentElement.style.setProperty('--doodle', `url(data:image/png;base64,${d})`);
 }
 applyDoodle();
+$('devbtn').onclick = () => devicesDialog();
 $('themebtn').onclick = () => {
   if (!themeData) return;
   const pick = myTheme();
@@ -1002,15 +1005,23 @@ function callScreen(status) {
   if (ring && !call) {
     ctl.innerHTML = `<button class="end" data-a="dec" title="Decline">${iconUse('i-end')}</button><button class="ans" data-a="ans" title="Answer">${iconUse(ring.video ? 'i-video' : 'i-call')}</button>`;
   } else {
+    const canShare = !!navigator.mediaDevices?.getDisplayMedia && call.pc;
     ctl.innerHTML = `<button data-a="mic" class="${call.micOn ? '' : 'off'}" title="Microphone">${iconUse(call.micOn ? 'i-mic' : 'i-micoff')}</button>
       <button data-a="cam" class="${call.camOn ? '' : 'off'}" title="Camera">${iconUse(call.camOn ? 'i-video' : 'i-videooff')}</button>
+      ${canShare ? `<button data-a="share" class="${call.sharing ? 'off' : ''}" title="${call.sharing ? 'Stop sharing your screen' : 'Share your screen'}">${iconUse('i-screen')}</button>` : ''}
+      ${call.theirScreen ? `<button data-a="guide" class="${call.guiding ? 'off' : ''}" title="${call.guiding ? 'Stop pointing' : 'Point at their screen (asks them first)'}">${iconUse('i-point')}</button>` : ''}
+      <button data-a="dev" title="Microphone and speaker">${iconUse('i-gear')}</button>
       <button class="end" data-a="end" title="End call">${iconUse('i-end')}</button>`;
   }
   ctl.querySelectorAll('button').forEach((b) => { b.onclick = () => callAction(b.dataset.a); });
   const theirVideo = call?.theirVideo;
   el.classList.toggle('vid', !!theirVideo);
   el.querySelector('.remote').classList.toggle('hidden', !theirVideo);
-  el.querySelector('.local').classList.toggle('hidden', !call?.camOn);
+  el.querySelector('.local').classList.toggle('hidden', !(call?.camOn || call?.sharing));
+  el.classList.toggle('guiding', !!call?.guiding);
+  el.classList.toggle('guided', !!(call?.guidedBy && call?.sharing));
+  el.classList.toggle('theirscreen', !!call?.theirScreen);
+  el.querySelector('.remote').onclick = (e) => { if (call?.guiding) pointAt(e); };
 }
 function bars(n) {
   const col = n <= 1 ? '#E53935' : n === 2 ? '#F9A825' : '#43A047';
@@ -1030,6 +1041,12 @@ async function callAction(a) {
     if (call.id) send({ k: 'cend', id: call.id }); else call.cancelled = true;
     teardown(); closeCallScreen('Call ended'); return;
   }
+  if (a === 'share') return call.sharing ? stopShare() : startShare();
+  if (a === 'dev') return devicesDialog();
+  if (a === 'guide') {
+    if (call.guiding) { call.guiding = false; ctlSend({ gd: 'off' }); callScreen(); return; }
+    ctlSend({ gd: 'ask' }); toast(`Asking ${call.name} to let you point at their screen…`); return;
+  }
   if (a === 'mic') { call.micOn = !call.micOn; call.local?.getAudioTracks().forEach((t) => { t.enabled = call.micOn; }); callScreen(); }
   if (a === 'cam') {
     call.camOn = !call.camOn;
@@ -1048,12 +1065,120 @@ async function callAction(a) {
   }
 }
 
+// microphone / speaker / camera chosen in this browser (Menu › Call devices, or the gear during a call)
+const DEV = 'frostapp-web-devices';
+const devPick = () => { try { return JSON.parse(localStorage.getItem(DEV) || '{}'); } catch { return {}; } };
+const audioC = () => (devPick().mic ? { deviceId: { ideal: devPick().mic } } : true);
+const videoC = () => (devPick().cam ? { deviceId: { ideal: devPick().cam } } : true);
 async function getMedia(video) {
-  try { return await navigator.mediaDevices.getUserMedia({ audio: true, video }); } catch (e) {
-    if (video) { try { return await navigator.mediaDevices.getUserMedia({ audio: true }); } catch {} }
+  try { return await navigator.mediaDevices.getUserMedia({ audio: audioC(), video: video ? videoC() : false }); } catch (e) {
+    if (video) { try { return await navigator.mediaDevices.getUserMedia({ audio: audioC() }); } catch {} }
     throw e;
   }
 }
+function applySpeaker() {
+  const id = devPick().spk;
+  const v = document.querySelector('.callscr .remote');
+  if (v?.setSinkId && id !== undefined) v.setSinkId(id || '').catch(() => {});
+}
+async function devicesDialog() {
+  let list = await navigator.mediaDevices.enumerateDevices();
+  if (!list.some((d) => d.label)) {
+    // labels show only once the browser may use the microphone
+    try { const t = await navigator.mediaDevices.getUserMedia({ audio: true }); t.getTracks().forEach((x) => x.stop()); list = await navigator.mediaDevices.enumerateDevices(); } catch {}
+  }
+  const pick = devPick();
+  const opts = (kind, cur, def) => `<option value="">${def}</option>` + list.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default')
+    .map((d, i) => `<option value="${esc(d.deviceId)}"${d.deviceId === cur ? ' selected' : ''}>${esc(d.label || `${kind} ${i + 1}`)}</option>`).join('');
+  const canSpk = 'setSinkId' in HTMLMediaElement.prototype;
+  const d = document.createElement('div'); d.className = 'dlg';
+  d.innerHTML = `<div class="card"><h3>Call devices</h3>
+    <div class="h">Microphone</div><select data-k="mic">${opts('audioinput', pick.mic, 'Computer default')}</select>
+    <div class="h">Speaker</div>${canSpk ? `<select data-k="spk">${opts('audiooutput', pick.spk, 'Computer default')}</select>` : '<div style="font-size:13px">This browser plays calls on the computer’s default speaker.</div>'}
+    <div class="h">Camera</div><select data-k="cam">${opts('videoinput', pick.cam, 'Computer default')}</select>
+    <div class="h">Kept in this browser; changes take effect right away, also during a call.</div>
+    <button class="ok">Done</button></div>`;
+  d.querySelectorAll('select').forEach((sel) => { sel.onchange = () => { const v = devPick(); v[sel.dataset.k] = sel.value; localStorage.setItem(DEV, JSON.stringify(v)); applyDevice(sel.dataset.k); }; });
+  d.querySelector('.ok').onclick = () => d.remove();
+  d.onclick = (e) => { if (e.target === d) d.remove(); };
+  document.body.appendChild(d);
+}
+async function applyDevice(k) {
+  if (k === 'spk') return applySpeaker();
+  if (!call?.pc || !call.local) return;
+  try {
+    if (k === 'mic') {
+      const t = (await navigator.mediaDevices.getUserMedia({ audio: audioC() })).getAudioTracks()[0];
+      t.enabled = call.micOn;
+      const snd = call.pc.getSenders().find((x) => x.track?.kind === 'audio') || call.pc.getTransceivers().find((x) => x.receiver.track?.kind === 'audio')?.sender;
+      await snd?.replaceTrack(t);
+      call.local.getAudioTracks().forEach((x) => { call.local.removeTrack(x); x.stop(); }); call.local.addTrack(t);
+    } else if (k === 'cam' && call.camOn && !call.sharing) {
+      const t = (await navigator.mediaDevices.getUserMedia({ video: videoC() })).getVideoTracks()[0];
+      await videoSender()?.replaceTrack(t);
+      call.local.getVideoTracks().forEach((x) => { call.local.removeTrack(x); x.stop(); }); call.local.addTrack(t);
+      document.querySelector('.callscr .local').srcObject = call.local;
+    }
+  } catch { toast('Couldn’t switch to that device'); }
+}
+const videoSender = () => call?.pc?.getTransceivers().find((x) => x.receiver.track?.kind === 'video')?.sender;
+
+// ---------------- screen sharing: the screen replaces the camera on the call's video (as in the app) ----------------
+async function startShare() {
+  let st;
+  try { st = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false }); } catch { return; }
+  if (!call?.pc) { st.getTracks().forEach((t) => t.stop()); return; }
+  const t = st.getVideoTracks()[0];
+  const tr = call.pc.getTransceivers().find((x) => x.receiver.track?.kind === 'video');
+  if (!tr) { st.getTracks().forEach((x) => x.stop()); toast('Couldn’t share your screen'); return; }
+  tr.direction = 'sendrecv';
+  await tr.sender.replaceTrack(t);
+  call.sharing = true; call.screenTrack = t; call.screenSurface = t.getSettings?.().displaySurface || '';
+  t.onended = stopShare;
+  document.querySelector('.callscr .local').srcObject = st;
+  document.querySelector('.callscr .local').style.transform = 'none';
+  sendCtl(); callScreen();
+}
+async function stopShare() {
+  if (!call?.sharing) return;
+  call.sharing = false; call.guidedBy = false;
+  call.screenTrack?.stop(); call.screenTrack = null;
+  const cam = call.camOn ? call.local?.getVideoTracks()[0] : null;
+  await videoSender()?.replaceTrack(cam || null).catch(() => {});
+  const lv = document.querySelector('.callscr .local');
+  if (lv) { lv.srcObject = call.local; lv.style.transform = ''; }
+  sendCtl(); callScreen();
+}
+
+// ---------------- pointing at a shared screen: the viewer asks, the sharer allows; each click shows a breathing dot ----------------
+function pointAt(e) {
+  const v = e.currentTarget;
+  const vw = v.videoWidth, vh = v.videoHeight;
+  if (!vw || !vh) return;
+  const r = v.getBoundingClientRect();
+  const sc = Math.min(r.width / vw, r.height / vh);
+  const dw = vw * sc, dh = vh * sc, ox = (r.width - dw) / 2, oy = (r.height - dh) / 2;
+  const x = (e.clientX - r.left - ox) / dw, y = (e.clientY - r.top - oy) / dh;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return;
+  ctlSend({ pt: [Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000] });
+  breathe(e.clientX, e.clientY);
+}
+function breathe(px, py) {
+  const d = document.createElement('div'); d.className = 'guidedot';
+  d.style.left = `${px}px`; d.style.top = `${py}px`;
+  document.body.appendChild(d);
+  setTimeout(() => d.remove(), 1000);
+}
+// a point on my shared screen: shown where it falls on my preview (a browser can't draw over other windows)
+function pointed(x, y) {
+  const lv = document.querySelector('.callscr .local');
+  if (!lv || lv.classList.contains('hidden') || !lv.videoWidth) { toast(`${call.name} pointed at your screen`); return; }
+  const r = lv.getBoundingClientRect();
+  const sc = Math.min(r.width / lv.videoWidth, r.height / lv.videoHeight);
+  const dw = lv.videoWidth * sc, dh = lv.videoHeight * sc;
+  breathe(r.left + (r.width - dw) / 2 + x * dw, r.top + (r.height - dh) / 2 + y * dh);
+}
+function ctlSend(o) { if (call?.dc?.readyState === 'open') call.dc.send(JSON.stringify(o)); }
 
 function newPc() {
   const pc = new RTCPeerConnection({ iceServers: [{ urls: call.ice || ['stun:stun.l.google.com:19302'] }] });
@@ -1063,6 +1188,7 @@ function newPc() {
     if (!v) return;
     if (!call.remote) { call.remote = new MediaStream(); v.srcObject = call.remote; }
     call.remote.addTrack(e.track);
+    applySpeaker();
     v.play().catch(() => {});
   };
   pc.ondatachannel = (e) => attachCtl(e.channel);
@@ -1071,21 +1197,50 @@ function newPc() {
 }
 function attachCtl(dc) {
   call.dc = dc;
-  dc.onopen = sendCtl;
+  dc.onopen = () => { sendCtl(); infoToPhone(); };
   dc.onmessage = (e) => {
     try {
       const o = JSON.parse(e.data);
       if ('sig' in o) call.theirSig = o.sig;
-      if ('video' in o || 'screen' in o) call.theirVideo = !!(o.video || o.screen);
+      if ('hold' in o) call.theirHold = o.hold === 1;
+      if ('video' in o || 'screen' in o) {
+        call.theirVideo = !!(o.video || o.screen);
+        const was = call.theirScreen; call.theirScreen = !!o.screen;
+        if (was && !call.theirScreen) call.guiding = false;
+      }
+      if (o.mv === 1 && !call.theirMv) { call.theirMv = true; infoToPhone(); }
+      if (o.hi === 1) sendCtl(); // their call moved to another device of theirs: it needs my state
+      // pointing at a shared screen
+      if (o.gd === 'ask') {
+        if (call.sharing && confirm(`${call.name} wants to point at your shared screen to show you where to click. Allow?`)) { call.guidedBy = true; ctlSend({ gd: 'ok' }); }
+        else ctlSend({ gd: 'no' });
+      }
+      if (o.gd === 'ok') { call.guiding = true; toast('Click on their screen to show them where: they see a dot there'); }
+      if (o.gd === 'no') toast(`${call.name} didn’t allow pointing`);
+      if (o.gd === 'off') { call.guiding = false; call.guidedBy = false; }
+      if (Array.isArray(o.pt) && call.guidedBy && call.sharing) pointed(o.pt[0], o.pt[1]);
       callScreen();
     } catch {}
   };
 }
 function sendCtl() {
-  if (call?.dc?.readyState === 'open') call.dc.send(JSON.stringify({ video: !!call.camOn, screen: false, ...(call.mySig != null ? { sig: call.mySig } : {}) }));
+  if (call?.dc?.readyState === 'open') call.dc.send(JSON.stringify({ video: !!call.camOn, screen: !!call.sharing, mv: 1, ...(call.sayHi ? { hi: 1 } : {}), ...(call.mySig != null ? { sig: call.mySig } : {}) }));
+  if (call?.dc?.readyState === 'open') call.sayHi = false;
+}
+// the phone needs to know whether this call can move to it (their app follows moves; the control channel's number)
+function infoToPhone() {
+  if (call?.id && call.dc) send({ k: 'cstate', id: call.id, s: 'info', mv: !!call.theirMv, ctl: call.dc.id, ...(myRole() ? { setup: myRole() } : {}) });
+}
+// my encryption (DTLS) role on the call: a device taking the call over keeps it (the other side can't switch roles mid-call)
+function myRole() {
+  const pc = call?.pc; if (!pc) return null;
+  const l = (pc.localDescription?.sdp.match(/a=setup:(\w+)/) || [])[1], r = (pc.remoteDescription?.sdp.match(/a=setup:(\w+)/) || [])[1];
+  if (l === 'active' || l === 'passive') return l;
+  return r === 'active' ? 'passive' : r === 'passive' ? 'active' : null;
 }
 
 async function callGo(m) {
+  if (m.move) return moveIn(m);
   if (m.outgoing) {
     if (!call || call.id) return;
     call.id = m.id; call.ice = m.ice;
@@ -1132,6 +1287,44 @@ async function callGo(m) {
   }
   callScreen();
 }
+// "Switch to this computer": a fresh connection that the other person's side switches to (the phone lets go once it's up)
+async function moveIn(m) {
+  if (call) return;
+  pcallInfo = null; renderPcall();
+  call = { id: m.id, chat: m.chat, uid: m.uid, name: m.name, video: m.video, outgoing: m.outgoing, pending: [], gen: 0, retries: 0, connected: false,
+    camOn: m.video, micOn: true, ice: m.ice, moving: m.move.gen, theirMv: true, sayHi: true, moveSetup: m.move.setup, connectedAt: m.since ? m.since - phoneOffset : Date.now() };
+  callScreen('Switching the call to this computer…');
+  try { call.local = await getMedia(call.video); } catch {
+    callErr('FrostApp Web needs your microphone for calls. Allow it in the browser and try again.');
+    send({ k: 'cstate', id: m.id, s: 'failed' }); teardown(); return;
+  }
+  if (!call) return;
+  call.camOn = call.local.getVideoTracks().length > 0;
+  document.querySelector('.callscr .local').srcObject = call.local;
+  call.pc = newPc();
+  attachCtl(call.pc.createDataChannel('ctl', { negotiated: true, id: m.move.ctl }));
+  send({ k: 'csig', id: call.id, t: 'mvask', gen: call.moving });
+  callScreen();
+}
+// the other side's fresh offer for this device (a switch here, or taking the call back after the phone couldn't)
+async function takeMoveOffer(m) {
+  const pc = call.pc;
+  call.moving = 0;
+  await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+  const trs = pc.getTransceivers();
+  const at = trs.find((t) => t.receiver.track?.kind === 'audio'), vtr = trs.find((t) => t.receiver.track?.kind === 'video');
+  if (at && !at.sender.track) { at.direction = 'sendrecv'; await at.sender.replaceTrack(call.local.getAudioTracks()[0]); }
+  const vt = call.sharing ? call.screenTrack : call.local.getVideoTracks()[0];
+  if (vtr) { vtr.direction = 'sendrecv'; if (vt && !vtr.sender.track) await vtr.sender.replaceTrack(vt); }
+  const a = await pc.createAnswer();
+  // the same encryption role my phone had on this call
+  const su = call.moveSetup; call.moveSetup = null;
+  await pc.setLocalDescription(su === 'active' || su === 'passive' ? { type: 'answer', sdp: a.sdp.replace(/a=setup:(active|passive)/g, 'a=setup:' + su) } : a);
+  send({ k: 'csig', id: call.id, t: 'mvanswer', sdp: pc.localDescription.sdp, gen: m.gen });
+  flushIce();
+  applySpeaker();
+}
+
 function flushIce() { const p = call.pending; call.pending = []; p.forEach((c) => call.pc.addIceCandidate(c).catch(() => {})); }
 
 async function callSignal(m) {
@@ -1144,7 +1337,8 @@ async function callSignal(m) {
       callScreen('Connecting…'); flushIce(); startConnecting(); break;
     case 'ice': {
       const c = { candidate: m.c, sdpMid: m.mid || null, sdpMLineIndex: m.idx };
-      if (pc.remoteDescription) pc.addIceCandidate(c).catch(() => {}); else call.pending.push(c);
+      // after a fresh offer of mine, their candidates wait for the answer that goes with them
+      if (pc.remoteDescription && pc.signalingState !== 'have-local-offer') pc.addIceCandidate(c).catch(() => {}); else call.pending.push(c);
       break;
     }
     case 'restart': if (call.outgoing && !call.connected && m.gen > call.gen) freshAttempt(); break;
@@ -1156,7 +1350,20 @@ async function callSignal(m) {
         send({ k: 'csig', id: call.id, t: 'reanswer', sdp: pc.localDescription.sdp, gen: m.gen });
       }
       break;
-    case 'reanswer': if (call.outgoing && m.gen === call.gen) pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => {}); break;
+    case 'reanswer': if (call.outgoing && m.gen === call.gen) { await pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => {}); flushIce(); } break;
+    // moving calls: mine to/from the phone (mvoffer, mvback), or the other person's to their other device (mvask, mvanswer)
+    case 'mvoffer': if (m.gen === call.moving) takeMoveOffer(m).catch(() => send({ k: 'cstate', id: call.id, s: 'failed' })); break;
+    case 'mvback': call.moving = m.gen; callScreen('Reconnecting…'); send({ k: 'csig', id: call.id, t: 'mvask', gen: m.gen }); break;
+    case 'mvask':
+      if (m.gen > (call.theirMove || 0)) {
+        call.theirMove = m.gen;
+        try {
+          const o = await pc.createOffer({ iceRestart: true }); await pc.setLocalDescription(o);
+          send({ k: 'csig', id: call.id, t: 'mvoffer', sdp: pc.localDescription.sdp, gen: m.gen });
+        } catch {}
+      }
+      break;
+    case 'mvanswer': if (m.gen === call.theirMove && pc.signalingState === 'have-local-offer') { await pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => {}); flushIce(); } break;
   }
 }
 // only the calling side makes a fresh attempt; the answering side asks for one
@@ -1191,18 +1398,32 @@ function watchAttempt(ms) {
 function onLink(state) {
   if (!call) return;
   if (state === 'connected') {
-    if (!call.connected) { call.connected = true; call.connectedAt = Date.now(); send({ k: 'cstate', id: call.id, s: 'connected' }); }
+    if (!call.connected) { call.connected = true; call.connectedAt = call.connectedAt || Date.now(); send({ k: 'cstate', id: call.id, s: 'connected' }); infoToPhone(); }
+    call.moving = 0;
     clearTimeout(call.lost);
     callScreen('');
     tickCall();
-  } else if (state === 'disconnected' && call.connected) {
+  } else if (state === 'disconnected' && call.connected && !call.moving) {
     callScreen('Reconnecting…');
     const c0 = call;
     call.lost = setTimeout(() => { if (call === c0 && c0.pc.connectionState !== 'connected') { send({ k: 'cend', id: c0.id }); teardown(); closeCallScreen('Call ended'); } }, 15000);
   } else if (state === 'failed') {
+    if (call.moving) { send({ k: 'cstate', id: call.id, s: 'failed' }); return; }
     if (call.connected) { send({ k: 'cend', id: call.id }); teardown(); closeCallScreen('Call ended'); }
     else if (call.retries < 3) { call.retries++; freshAttempt(); watchAttempt(10000); }
   }
+}
+let beepCtx = null;
+function holdBeep() {
+  try {
+    beepCtx ||= new AudioContext();
+    [0, 0.35].forEach((at) => {
+      const o = beepCtx.createOscillator(), g = beepCtx.createGain();
+      o.frequency.value = 800; g.gain.value = 0.06;
+      o.connect(g).connect(beepCtx.destination);
+      o.start(beepCtx.currentTime + at); o.stop(beepCtx.currentTime + at + 0.12);
+    });
+  } catch {}
 }
 function tickCall() {
   const c0 = call;
@@ -1211,7 +1432,11 @@ function tickCall() {
     if (call !== c0) { clearInterval(c0.tick); return; }
     const s = Math.floor((Date.now() - c0.connectedAt) / 1000);
     const st = document.querySelector('.callscr .st');
-    if (st && c0.pc.connectionState === 'connected') st.innerHTML = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${c0.theirSig != null ? bars(c0.theirSig) : ''}`;
+    if (st && c0.pc.connectionState === 'connected') st.innerHTML = c0.theirHold
+      ? `On hold · ${esc(c0.name)} is on another call`
+      : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${c0.theirSig != null ? bars(c0.theirSig) : ''}`;
+    // they're on another call: a soft double beep every few seconds
+    if (c0.theirHold && s % 4 === 0) holdBeep();
     // my signal bars, from the connection's round trip (sent to them over "ctl", as the app does)
     if (s % 5 === 0) {
       try {
@@ -1225,15 +1450,33 @@ function tickCall() {
 }
 function teardown() {
   if (!call) return;
+  call.screenTrack?.stop();
   clearTimeout(call.watch); clearTimeout(call.lost); clearInterval(call.tick);
   try { call.pc?.close(); } catch {}
   call.local?.getTracks().forEach((t) => t.stop());
   call = null;
+  renderPcall();
 }
 function callEnded(m) {
   if (!call || (m.id && call.id !== m.id)) return;
   teardown(); closeCallScreen(m.text || 'Call ended');
 }
+// the phone is taking this call over
+function callMoving(id) { if (call?.id === id) { call.movingOut = true; callScreen('Switching the call to your phone…'); } }
+
+// ---------------- the phone's own call: "On a call on your phone · Switch to this computer" ----------------
+let pcallInfo = null;
+function renderPcall() {
+  const el = $('pcall');
+  const p = pcallInfo;
+  el.classList.toggle('hidden', !p || !!call);
+  if (!p || call) return;
+  const t = p.since ? Math.max(0, Math.floor((phoneNow() - p.since) / 1000)) : null;
+  el.innerHTML = `<svg><use href="#i-call"/></svg><span>${p.since ? `On a call with ${esc(p.name)} on your phone · ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : `Calling ${esc(p.name)} on your phone`}</span>${
+    p.can ? '<button id="pcalltake">Switch to this computer</button>' : ''}`;
+  $('pcalltake')?.addEventListener('click', () => { $('pcalltake').disabled = true; $('pcalltake').textContent = 'Switching…'; send({ k: 'ctake', id: p.id }); });
+}
+setInterval(() => { if (pcallInfo && !$('pcalltake')?.disabled) renderPcall(); }, 1000);
 function callErr(msg) {
   toast(msg || 'Couldn’t make the call');
   if (ring?.answered && !call) { ring = null; closeCallScreen(); }
