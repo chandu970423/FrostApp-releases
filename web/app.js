@@ -1005,9 +1005,10 @@ function callScreen(status) {
   if (ring && !call) {
     ctl.innerHTML = `<button class="end" data-a="dec" title="Decline">${iconUse('i-end')}</button><button class="ans" data-a="ans" title="Answer">${iconUse(ring.video ? 'i-video' : 'i-call')}</button>`;
   } else if (call.guiding && call.theirScreen) {
-    // pointing: every other control (End call too) is hidden so the whole shared screen can be clicked;
-    // the pointer button stops it, with the pointer colours beside it
+    // pointing: only the pointer button (stops it), End call and the pointer colours stay; their screen sits above them
     ctl.innerHTML = `<button data-a="guide" class="off" title="Stop pointing">${iconUse('i-point')}</button>
+      <button data-a="fs" title="Full screen">${iconUse('i-full')}</button>
+      <button class="end" data-a="end" title="End call">${iconUse('i-end')}</button>
       <div class="pcolors">${PT_COLORS.map((c) => `<i data-c="${c}" class="${c === ptColor() ? 'on' : ''}" style="background:${c}" title="Pointer colour"></i>`).join('')}</div>`;
     ctl.querySelectorAll('.pcolors i').forEach((i) => { i.onclick = () => { localStorage.setItem(PT_KEY, i.dataset.c); callScreen(); }; });
   } else {
@@ -1015,7 +1016,8 @@ function callScreen(status) {
     ctl.innerHTML = `<button data-a="mic" class="${call.micOn ? '' : 'off'}" title="Microphone">${iconUse(call.micOn ? 'i-mic' : 'i-micoff')}</button>
       <button data-a="cam" class="${call.camOn ? '' : 'off'}" title="Camera">${iconUse(call.camOn ? 'i-video' : 'i-videooff')}</button>
       ${canShare ? `<button data-a="share" class="${call.sharing ? 'off' : ''}" title="${call.sharing ? 'Stop sharing your screen' : 'Share your screen'}">${iconUse('i-screen')}</button>` : ''}
-      ${call.theirScreen ? `<button data-a="guide" class="${call.guiding ? 'off' : ''}" title="${call.guiding ? 'Stop pointing' : 'Point at their screen (asks them first)'}">${iconUse('i-point')}</button>` : ''}
+      ${call.theirScreen ? `<button data-a="guide" class="${call.guiding ? 'off' : ''}" title="${call.guiding ? 'Stop pointing' : 'Point at their screen (asks them first)'}">${iconUse('i-point')}</button>
+        <button data-a="fs" title="Full screen">${iconUse('i-full')}</button>` : ''}
       <button data-a="dev" title="Microphone and speaker">${iconUse('i-gear')}</button>
       <button class="end" data-a="end" title="End call">${iconUse('i-end')}</button>`;
   }
@@ -1050,6 +1052,13 @@ async function callAction(a) {
   }
   if (a === 'share') return call.sharing ? stopShare() : startShare();
   if (a === 'dev') return devicesDialog();
+  if (a === 'fs') {
+    // their shared screen as big as the computer allows (Esc or the button again leaves it)
+    const el = document.querySelector('.callscr');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else el?.requestFullscreen?.().catch(() => {});
+    return;
+  }
   if (a === 'guide') {
     if (call.guiding) { call.guiding = false; ctlSend({ gd: 'off' }); callScreen(); return; }
     ctlSend({ gd: 'ask' }); toast(`Asking ${call.name} to let you point at their screen…`); return;
@@ -1179,7 +1188,7 @@ function breathe(px, py, color) {
   d.style.left = `${px}px`; d.style.top = `${py}px`;
   d.style.background = c + '8C'; d.style.boxShadow = `0 0 0 4px ${c}73`;
   if (c.toUpperCase() === '#FFFFFF') d.style.borderColor = '#444';
-  document.body.appendChild(d);
+  (document.fullscreenElement || document.body).appendChild(d); // in full screen only that part shows
   setTimeout(() => d.remove(), 1000);
 }
 // a point on my shared screen: shown where it falls on my preview (a browser can't draw over other windows)
@@ -1199,7 +1208,7 @@ function ask(text, yes, no, onAnswer) {
   const done = (v) => { d.remove(); onAnswer(v); };
   d.querySelector('.no').onclick = () => done(false);
   d.querySelector('.yes').onclick = () => done(true);
-  document.body.appendChild(d);
+  (document.fullscreenElement || document.body).appendChild(d);
   return d;
 }
 function ctlSend(o) { if (call?.dc?.readyState === 'open') call.dc.send(JSON.stringify(o)); }
