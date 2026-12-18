@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>FrostApp Web</title>
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --primary: #1DAA61; --topbar: #FFFFFF; --bg: #FFFFFF; --chatbg: #EFEAE2; --out: #D9FDD3; --in: #FFFFFF;
+    --text: #111B21; --tick: #53BDEB; --muted: rgba(17,27,33,.6); --line: rgba(17,27,33,.1); --hover: rgba(17,27,33,.05);
+    --on-out: #111B21; --on-in: #111B21; --on-primary: #fff; --panel: #F0F2F5;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--panel); color: var(--text); }
+  button { font: inherit; cursor: pointer; }
+  .hidden { display: none !important; }
+
+  /* ---------- link screen ---------- */
+  #link { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .link-card { background: var(--bg); border-radius: 18px; box-shadow: 0 8px 30px rgba(0,0,0,.08); max-width: 920px; width: 100%;
+    display: grid; grid-template-columns: 1fr auto; gap: 40px; padding: 44px 48px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--primary); font-weight: 700; font-size: 18px; margin-bottom: 22px; }
+  .brand svg { width: 34px; height: 34px; }
+  .link-card h1 { font-size: 28px; font-weight: 500; margin: 0 0 22px; }
+  .link-card ol { padding-left: 22px; margin: 0; line-height: 1.6; font-size: 17px; }
+  .link-card ol li { margin-bottom: 10px; }
+  .link-card ol b { font-weight: 600; }
+  .note { margin-top: 26px; font-size: 13.5px; color: var(--muted); display: flex; gap: 8px; line-height: 1.5; }
+  .qrbox { width: 276px; height: 276px; position: relative; display: flex; align-items: center; justify-content: center; background: #fff; border-radius: 10px; }
+  .qrbox canvas, .qrbox img { width: 264px; height: 264px; image-rendering: pixelated; }
+  .qrbox .logo { position: absolute; width: 58px; height: 58px; border-radius: 14px; background: #fff; display: flex; align-items: center; justify-content: center; }
+  .qrbox .logo svg { width: 48px; height: 48px; }
+  .qr-expired { position: absolute; inset: 0; background: rgba(255,255,255,.93); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-radius: 10px; }
+  .qr-expired button { background: var(--primary); color: var(--on-primary); border: 0; border-radius: 22px; padding: 10px 18px; }
+  .linking { font-size: 14px; color: var(--muted); text-align: center; margin-top: 10px; min-height: 20px; }
+  @media (max-width: 760px) { .link-card { grid-template-columns: 1fr; padding: 28px 22px; } .qrbox { margin: 0 auto; } }
+
+  /* ---------- app ---------- */
+  #app { height: 100vh; height: 100dvh; overflow: hidden; display: grid; grid-template-columns: minmax(300px, 30%) 1fr; }
+  .side { background: var(--bg); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .bar { height: 60px; padding: 0 14px; display: flex; align-items: center; gap: 12px; background: var(--topbar); border-bottom: 1px solid var(--line); flex: none; }
+  .bar .title { font-weight: 700; font-size: 20px; color: var(--primary); flex: 1; }
+  .iconbtn { width: 40px; height: 40px; border: 0; background: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--text); }
+  .iconbtn:hover { background: var(--hover); }
+  .iconbtn svg { width: 22px; height: 22px; fill: currentColor; }
+  .menu { position: absolute; right: 10px; top: 52px; background: var(--bg); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.16); padding: 6px 0; min-width: 230px; z-index: 20; }
+  .menu button { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--text); padding: 11px 18px; font-size: 15px; }
+  .menu button:hover { background: var(--hover); }
+  .search { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .search input { width: 100%; border: 0; outline: 0; border-radius: 9px; padding: 9px 14px; background: var(--panel); color: var(--text); font-size: 15px; }
+  .banner { background: #FFF4CE; color: #5c4400; font-size: 13.5px; padding: 10px 14px; line-height: 1.4; }
+  .chats { overflow-y: auto; flex: 1; }
+  .chat { display: flex; gap: 12px; padding: 10px 14px; cursor: pointer; align-items: center; }
+  .chat:hover { background: var(--hover); }
+  .chat.active { background: var(--hover); }
+  .avatar { width: 48px; height: 48px; border-radius: 50%; flex: none; background: var(--panel); display: flex; align-items: center; justify-content: center; overflow: hidden; border: 1.5px solid color-mix(in srgb, var(--primary) 55%, transparent); }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .avatar svg { width: 60%; height: 60%; fill: var(--primary); }
+  .avatar.sm { width: 40px; height: 40px; }
+  .chat .mid { flex: 1; min-width: 0; border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: -10px; }
+  .chat .row1, .chat .row2 { display: flex; align-items: center; gap: 6px; }
+  .chat .name { flex: 1; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chat .time { font-size: 12px; color: var(--muted); }
+  .chat .prev { flex: 1; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .chat .prev.cipher { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
+  .badge { background: var(--primary); color: var(--on-primary); border-radius: 10px; font-size: 12px; min-width: 20px; height: 20px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; }
+  .tag { font-size: 11px; border-radius: 6px; padding: 1px 6px; background: color-mix(in srgb, var(--primary) 16%, transparent); color: var(--text); }
+
+  .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--chatbg); position: relative; overflow: hidden; }
+  #chatview { min-height: 0; }
+  #backbtn { display: none; }
+  .main .bar .who { flex: 1; min-width: 0; }
+  .main .bar .who .n { font-size: 16px; font-weight: 500; }
+  .main .bar .who .s { font-size: 13px; color: var(--muted); }
+  .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--muted); padding: 30px; background: var(--panel); }
+  .empty svg { width: 96px; height: 96px; margin-bottom: 16px; }
+  .empty h2 { color: var(--text); font-weight: 400; font-size: 30px; margin: 0 0 10px; }
+  .msgs { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 6% 8px; display: flex; flex-direction: column; gap: 3px;
+    background-image: radial-gradient(color-mix(in srgb, var(--text) 5%, transparent) 1px, transparent 1px); background-size: 22px 22px; }
+  .more { align-self: center; margin: 6px 0 10px; border: 0; border-radius: 16px; padding: 6px 14px; background: var(--bg); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.12); font-size: 13px; }
+  .day { align-self: center; background: var(--bg); color: var(--muted); font-size: 12.5px; border-radius: 8px; padding: 5px 12px; margin: 8px 0; box-shadow: 0 1px 1px rgba(0,0,0,.08); }
+  .sys { align-self: center; background: #FFF5C4; color: #54470F; font-size: 12.5px; border-radius: 8px; padding: 6px 12px; margin: 6px 0; max-width: 80%; text-align: center; }
+  .m { display: flex; position: relative; }
+  .m.mine { justify-content: flex-end; }
+  .b { max-width: min(560px, 72%); border-radius: 10px; padding: 6px 8px 4px; box-shadow: 0 1px 1px rgba(0,0,0,.10); position: relative; word-wrap: break-word; overflow-wrap: anywhere; }
+  .m.mine .b { background: var(--out); color: var(--on-out); border-top-right-radius: 3px; }
+  .m:not(.mine) .b { background: var(--in); color: var(--on-in); border-top-left-radius: 3px; }
+  .b.media { padding: 3px; }
+  .m .b.stk { background: none !important; box-shadow: none; }
+  .b.masked .loc .map, .b.masked .loc .lt, .b.masked .loc .ls, .b.masked .file > div, .b.masked .file svg, .b.masked .sticker, .b.masked img { filter: blur(9px); }
+  .b .txt { white-space: pre-wrap; font-size: 14.5px; line-height: 1.38; }
+  .b .txt.cipher { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; opacity: .85; }
+  .b .fwd { font-size: 12px; font-style: italic; opacity: .65; margin-bottom: 2px; }
+  .b .meta { float: right; display: inline-flex; align-items: center; gap: 3px; font-size: 11px; opacity: .7; margin: 6px 0 -2px 10px; position: relative; top: 2px; }
+  .b.media .meta.over { position: absolute; right: 8px; bottom: 7px; color: #fff; opacity: 1; background: rgba(0,0,0,.4); border-radius: 10px; padding: 1px 7px; margin: 0; top: auto; float: none; }
+  .ticks { width: 16px; height: 11px; }
+  .eye { width: 16px; height: 16px; cursor: pointer; opacity: .75; fill: currentColor; }
+  .quote { border-left: 4px solid var(--primary); background: color-mix(in srgb, var(--text) 6%, transparent); border-radius: 6px; padding: 5px 8px; margin-bottom: 4px; font-size: 13px; cursor: pointer; }
+  .quote .qn { color: var(--primary); font-weight: 600; font-size: 12.5px; }
+  .quote .qt { opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 420px; }
+  .quote .qt.cipher { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .pic { display: block; width: 300px; max-width: 100%; border-radius: 8px; cursor: pointer; background: rgba(0,0,0,.08); object-fit: cover; }
+  .pic.blur { filter: blur(14px); }
+  .vidwrap { position: relative; }
+  .play { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px; border-radius: 50%; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  .play svg { width: 28px; height: 28px; fill: #fff; }
+  .file { display: flex; align-items: center; gap: 10px; padding: 8px; background: color-mix(in srgb, var(--text) 6%, transparent); border-radius: 8px; cursor: pointer; min-width: 240px; }
+  .file svg { width: 32px; height: 32px; fill: var(--primary); flex: none; }
+  .file .fn { font-size: 14px; }
+  .file .fs { font-size: 12px; opacity: .65; }
+  .sticker { font-size: 96px; line-height: 1.1; }
+  .loc { display: block; width: 280px; border-radius: 8px; overflow: hidden; text-decoration: none; color: inherit; }
+  .loc .map { height: 120px; background: linear-gradient(135deg, #cfe8d4, #e6eef7); display: flex; align-items: center; justify-content: center; font-size: 44px; }
+  .loc .lt { padding: 6px 4px 2px; font-size: 14px; }
+  .loc .ls { font-size: 12.5px; opacity: .7; }
+  .react { position: absolute; bottom: -12px; background: var(--bg); border-radius: 12px; padding: 0 6px; font-size: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+  .m.mine .react { right: 10px; } .m:not(.mine) .react { left: 10px; }
+  .m.hasreact { margin-bottom: 14px; }
+  .actions { position: absolute; top: 2px; display: none; }
+  .m.mine .actions { right: calc(100% + 0px); } .m:not(.mine) .actions { left: calc(100% + 0px); }
+  .m .b:hover .actions, .actions:hover { display: block; }
+  .m.mine .b .actions { right: 100%; left: auto; } .m:not(.mine) .b .actions { left: 100%; }
+  .actions button { border: 0; background: var(--bg); border-radius: 50%; width: 30px; height: 30px; margin: 0 4px; box-shadow: 0 1px 2px rgba(0,0,0,.2); color: var(--text); display: inline-flex; align-items: center; justify-content: center; }
+  .actions svg { width: 18px; height: 18px; fill: currentColor; }
+  .flash .b { outline: 3px solid color-mix(in srgb, var(--primary) 55%, transparent); }
+
+  .composer { background: var(--panel); padding: 8px 14px; display: flex; align-items: flex-end; gap: 8px; flex: none; }
+  .composer textarea { flex: 1; resize: none; border: 0; outline: 0; border-radius: 10px; padding: 11px 14px; font: inherit; font-size: 15px; background: var(--bg); color: var(--text); max-height: 140px; min-height: 42px; line-height: 1.35; }
+  .send { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--primary); color: var(--on-primary); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  .send svg { width: 22px; height: 22px; fill: currentColor; }
+  .replybar { background: var(--panel); padding: 8px 14px 0; display: flex; gap: 8px; align-items: center; }
+  .replybar .quote { flex: 1; margin: 0; cursor: default; }
+  .uploads { background: var(--panel); font-size: 13px; color: var(--muted); padding: 4px 18px 0; }
+  .notice { position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); background: #303030; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 14px; max-width: 80%; z-index: 30; }
+  .dropzone { position: absolute; inset: 0; background: color-mix(in srgb, var(--primary) 20%, transparent); border: 3px dashed var(--primary); display: flex; align-items: center; justify-content: center; font-size: 20px; z-index: 25; pointer-events: none; }
+
+  .viewer { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 50; display: flex; align-items: center; justify-content: center; }
+  .viewer img, .viewer video { max-width: 94vw; max-height: 88vh; }
+  .viewer .close { position: absolute; top: 14px; right: 18px; color: #fff; }
+  .viewer .dl { position: absolute; top: 14px; right: 66px; color: #fff; }
+
+  @media (max-width: 760px) {
+    #app { grid-template-columns: 1fr; }
+    #app.open .side { display: none; }
+    #backbtn { display: inline-flex; }
+    #app:not(.open) .main { display: none; }
+    .msgs { padding: 10px 10px 8px; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="shield" viewBox="0 0 108 108">
+    <path d="M54 4L100 20V54C100 82 80 98 54 106C28 98 8 82 8 54V20Z" fill="var(--primary)"/>
+    <g transform="translate(16.2 16.6) scale(.7)"><path d="M54 22C74 22 88 35 88 52C88 69 74 82 54 82C49 82 44 81 40 79L26 86L29 73C23 67 20 60 20 52C20 35 34 22 54 22Z" fill="#fff" stroke="#0E3B2A" stroke-width="3.5"/></g>
+    <g transform="translate(41.4 40.4) scale(1.05)"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" fill="#0E3B2A"/></g>
+  </symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><path d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z"/></symbol>
+  <symbol id="i-reply" viewBox="0 0 24 24"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78 3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><path d="M15 1H9v2h6V1zm-4 13h2V8h-2v6zm8.03-6.61 1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4c-4.97 0-9 4.03-9 9s4.02 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61zM12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></symbol>
+  <symbol id="ticks1" viewBox="0 0 17 11"><path d="M4.2 5.9 7.3 9 13.4 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="ticks2" viewBox="0 0 17 11"><path d="M1.2 5.9 4.3 9 10.4 2M7.4 8.1 8.3 9 14.4 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<!-- Link: the QR the phone scans -->
+<section id="link" class="hidden">
+  <div class="link-card">
+    <div>
+      <div class="brand"><svg viewBox="0 1 108 108"><use href="#shield"/></svg>FrostApp Web</div>
+      <h1>Use FrostApp on your computer</h1>
+      <ol>
+        <li>Open <b>FrostApp</b> on your phone</li>
+        <li>Go to <b>Settings › Linked devices</b> (or You › Linked devices)</li>
+        <li>Tap <b>Link a device</b> and point your phone at this screen</li>
+      </ol>
+      <div class="note"><span>🔒</span><span>Your chats stay on your phone; keep it on and online while you use FrostApp Web. What your phone and this browser send each other is encrypted with a key only they have. Locked and hidden chats never show here.</span></div>
+    </div>
+    <div>
+      <div class="qrbox" id="qrbox"><div class="linking">Making a code…</div></div>
+      <div class="linking" id="linkstatus"></div>
+    </div>
+  </div>
+</section>
+
+<!-- The app -->
+<section id="app" class="hidden">
+  <aside class="side">
+    <div class="bar" style="position:relative">
+      <div class="avatar sm" id="meav"></div>
+      <div class="title">FrostApp</div>
+      <button class="iconbtn" id="menubtn" title="Menu"><svg><use href="#i-dots"/></svg></button>
+      <div class="menu hidden" id="menu">
+        <div id="endinfo" class="hidden" style="padding:8px 18px 10px;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line)"></div>
+        <button id="notifbtn">Turn on desktop notifications</button>
+        <button id="logoutbtn">Log out</button>
+      </div>
+    </div>
+    <div class="banner hidden" id="phonebanner">Phone not connected. Make sure your phone is on, connected to the internet, and FrostApp is running.</div>
+    <div class="search"><input id="search" placeholder="Search chats" autocomplete="off"></div>
+    <div class="chats" id="chats"></div>
+  </aside>
+  <main class="main" id="main">
+    <div class="empty" id="empty">
+      <svg viewBox="0 1 108 108"><use href="#shield"/></svg>
+      <h2>FrostApp Web</h2>
+      <div>Send and receive messages from your computer.<br>Your phone keeps your chats: keep it connected.</div>
+    </div>
+    <div id="chatview" class="hidden" style="display:flex;flex-direction:column;height:100%">
+      <div class="bar">
+        <button class="iconbtn" id="backbtn" title="Back"><svg><use href="#i-back"/></svg></button>
+        <div class="avatar sm" id="chatav"></div>
+        <div class="who"><div class="n" id="chatname"></div><div class="s" id="chatsub"></div></div>
+      </div>
+      <div class="msgs" id="msgs"></div>
+      <div class="replybar hidden" id="replybar"><div class="quote" id="replyq"></div><button class="iconbtn" id="replyx"><svg><use href="#i-close"/></svg></button></div>
+      <div class="uploads hidden" id="uploads"></div>
+      <div class="composer" id="composer">
+        <button class="iconbtn" id="attach" title="Attach photos, videos or files"><svg><use href="#i-clip"/></svg></button>
+        <input type="file" id="file" multiple class="hidden">
+        <textarea id="input" rows="1" placeholder="Type a message"></textarea>
+        <button class="send" id="sendbtn" title="Send"><svg><use href="#i-send"/></svg></button>
+      </div>
+    </div>
+  </main>
+</section>
+
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
