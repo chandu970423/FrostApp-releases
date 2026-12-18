@@ -61,6 +61,12 @@ let lastHeard = Date.now(), gotState = false;
 let listeners = [];
 const unreadSeen = new Map();
 let themeData = null;
+let phoneOffset = 0;       // phone clock − this computer's clock (for typing / timers sent in phone time)
+const phoneNow = () => Date.now() + phoneOffset;
+let pres = null;           // the open chat's online / last seen / typing / dot
+let sdTimer = 0;           // the open chat's self-destruct timer (seconds), sdOpts its choices
+let sdOpts = [0, 5, 10, 30, 60, 300, 3600];
+let stories = [];
 
 // ---------------- link (QR) ----------------
 async function startLink() {
@@ -143,7 +149,7 @@ function start(s) {
     if (msg) { lastHeard = Date.now(); handle(msg); }
   });
   listeners = [metaRef, phoneRef, inRef];
-  send({ k: 'hello', ua: navigator.userAgent, label: browserLabel() });
+  send({ k: 'hello', ua: navigator.userAgent, label: browserLabel(), doodle: localStorage.getItem(DOODLE) ? 1 : 0 });
   setInterval(() => send({ k: 'ping' }), 25_000);
   setInterval(updateBanner, 5_000);
   setInterval(tickMasks, 1_000);
@@ -183,13 +189,25 @@ function handle(m) {
       me = m.me; mask = m.mask || mask; themeData = m.theme; applyTheme();
       setEnd(m.endsAt || 0);
       renderMe();
-      if (current) send({ k: 'open', chat: current });
+      if (current) { send({ k: 'open', chat: current }); setTimeout(() => { hereOn = false; hereNow(); }, 300); }
+      send({ k: 'stories' });
       break;
     }
     case 'pic': pics.set(m.uid, `data:image/jpeg;base64,${m.d}`); renderMe(); renderChats(); if (current) renderHeader(); break;
-    case 'chats': chats = m.chats || []; renderChats(); notifyNew(); if (current) renderHeader(); break;
+    case 'chats': chats = m.chats || []; if (m.pnow) phoneOffset = m.pnow - Date.now(); renderChats(); notifyNew(); if (current) renderHeader(); break;
+    case 'doodle': try { localStorage.setItem(DOODLE, m.d); } catch {} applyDoodle(); break;
+    case 'pres': if (m.chat === current) { pres = m; renderHeader(); } break;
+    case 'timer': if (m.chat === current) { sdTimer = m.sec || 0; renderSd(); } break;
+    case 'stories': stories = m.list || []; renderUpdates(); break;
+    case 'ring': incomingRing(m); break;
+    case 'ringEnd': ringEnded(m.id); break;
+    case 'cgo': callGo(m); break;
+    case 'csig': callSignal(m); break;
+    case 'cend': callEnded(m); break;
+    case 'cerr': callErr(m.msg); break;
     case 'msgs': if (m.chat !== current) break;
       msgs.clear(); chatMasked = !!m.masked; more = !!m.more;
+      sdTimer = m.timer || 0; if (m.timerOpts) sdOpts = m.timerOpts; renderSd();
       (m.list || []).forEach((x) => msgs.set(x.id, x));
       renderMsgs(true); markRead(); break;
     case 'upd': if (m.chat !== current) break;
@@ -227,28 +245,86 @@ setInterval(() => {
   if (session && end && Date.now() >= end) { send({ k: 'logout' }).catch(() => {}); setTimeout(loggedOut, 600); }
 }, 10_000);
 
-// ---------------- theme ----------------
+// ---------------- theme: the phone's by default; this browser can pick its own (kept here, never sent to the phone) ----------------
+const THEME = 'frostapp-web-theme', DOODLE = 'frostapp-web-doodle';
 const media = window.matchMedia('(prefers-color-scheme: dark)');
 media.addEventListener('change', applyTheme);
+const myTheme = () => { try { return JSON.parse(localStorage.getItem(THEME) || '{}'); } catch { return {}; } };
 function applyTheme() {
   if (!themeData) return;
-  const dark = themeData.mode === 'DARK' || (themeData.mode === 'SYSTEM' && media.matches);
-  const c = dark ? themeData.dark : themeData.light;
+  const pick = myTheme();
+  const style = pick.style && themeData.styles?.[pick.style] ? pick.style : themeData.style;
+  const mode = pick.mode || themeData.mode;
+  const dark = mode === 'DARK' || (mode === 'SYSTEM' && media.matches);
+  const set0 = themeData.styles?.[style] || themeData;
+  const c = dark ? set0.dark : set0.light;
   if (!c) return;
   const hex = (h) => (h || '').slice(0, 7);
   const set = (k, v) => v && document.documentElement.style.setProperty(k, v);
   const lum = (h) => { const x = parseInt(h.slice(1, 7), 16); const r = x >> 16 & 255, g = x >> 8 & 255, b = x & 255; return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
   const on = (h) => (lum(h) > 0.6 ? '#111B21' : '#FFFFFF');
-  const text = hex(c.TEXT), bg = hex(c.BACKGROUND);
-  set('--primary', hex(c.PRIMARY)); set('--topbar', hex(c.TOP_BAR)); set('--bg', bg); set('--chatbg', hex(c.CHAT_BACKGROUND));
+  const text = hex(c.TEXT), bg = hex(c.BACKGROUND), chatbg = hex(c.CHAT_BACKGROUND);
+  set('--primary', hex(c.PRIMARY)); set('--topbar', hex(c.TOP_BAR)); set('--bg', bg); set('--chatbg', chatbg);
   set('--out', hex(c.BUBBLE_OUT)); set('--in', hex(c.BUBBLE_IN)); set('--text', text); set('--tick', hex(c.READ_TICK));
   set('--on-out', on(hex(c.BUBBLE_OUT))); set('--on-in', on(hex(c.BUBBLE_IN))); set('--on-primary', on(hex(c.PRIMARY)));
   set('--muted', `color-mix(in srgb, ${text} 60%, transparent)`);
   set('--line', `color-mix(in srgb, ${text} 10%, transparent)`);
   set('--hover', `color-mix(in srgb, ${text} 6%, transparent)`);
   set('--panel', `color-mix(in srgb, ${bg} 92%, ${text})`);
+  set('--ink', doodleInk(chatbg, dark));
+  document.body.classList.toggle('glassy', style === 'GLASSY');
   document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
 }
+// The doodles' ink: the chat colour a little darker (light) or lighter (dark), same hue — as on the phone.
+function doodleInk(hex, dark) {
+  const x = parseInt(hex.slice(1, 7), 16);
+  let r = (x >> 16 & 255) / 255, g = (x >> 8 & 255) / 255, b = (x & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  let h = 0, sa = 0, l = (mx + mn) / 2;
+  if (mx !== mn) {
+    const d = mx - mn;
+    sa = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h /= 6;
+  }
+  l = dark ? Math.min(1, l + 0.075) : Math.max(0, l - 0.085);
+  sa = Math.min(1, sa * (dark ? 0.8 : 1.15));
+  return `hsl(${(h * 360).toFixed(1)} ${(sa * 100).toFixed(1)}% ${(l * 100).toFixed(1)}%)`;
+}
+function applyDoodle() {
+  const d = localStorage.getItem(DOODLE);
+  if (d) document.documentElement.style.setProperty('--doodle', `url(data:image/png;base64,${d})`);
+}
+applyDoodle();
+$('themebtn').onclick = () => {
+  if (!themeData) return;
+  const pick = myTheme();
+  const styles = Object.entries(themeData.styles || {});
+  const label = { WHATSAPP: 'Green', BLUE: 'Blue', GLASSY: 'Glassy' };
+  const phoneStyle = themeData.styles?.[themeData.style]?.label || label[themeData.style] || '';
+  const modeName = { LIGHT: 'Light', DARK: 'Dark', SYSTEM: 'System' };
+  const d = document.createElement('div'); d.className = 'dlg';
+  d.innerHTML = `<div class="card"><h3>Theme</h3>
+    <div class="h">Colours</div>
+    <label><input type="radio" name="st" value=""${!pick.style ? ' checked' : ''}> Same as my phone (${esc(phoneStyle)})</label>
+    ${styles.map(([k, v]) => `<label><input type="radio" name="st" value="${k}"${pick.style === k ? ' checked' : ''}><span class="sw" style="background:${(v.light?.PRIMARY || '').slice(0, 7)}"></span>${esc(v.label || label[k] || k)}</label>`).join('')}
+    <div class="h">Mode</div>
+    <label><input type="radio" name="md" value=""${!pick.mode ? ' checked' : ''}> Same as my phone (${modeName[themeData.mode] || ''})</label>
+    <label><input type="radio" name="md" value="LIGHT"${pick.mode === 'LIGHT' ? ' checked' : ''}> Light</label>
+    <label><input type="radio" name="md" value="DARK"${pick.mode === 'DARK' ? ' checked' : ''}> Dark</label>
+    <label><input type="radio" name="md" value="SYSTEM"${pick.mode === 'SYSTEM' ? ' checked' : ''}> Follow this computer</label>
+    <div class="h">Only this browser changes; your phone keeps its own theme.</div>
+    <button class="ok">Done</button></div>`;
+  const save = () => {
+    const st = d.querySelector('input[name=st]:checked')?.value || '', md = d.querySelector('input[name=md]:checked')?.value || '';
+    const v = {}; if (st) v.style = st; if (md) v.mode = md;
+    localStorage.setItem(THEME, JSON.stringify(v)); applyTheme();
+  };
+  d.addEventListener('change', save);
+  d.querySelector('.ok').onclick = () => d.remove();
+  d.onclick = (e) => { if (e.target === d) d.remove(); };
+  document.body.appendChild(d);
+};
 
 // ---------------- chat list ----------------
 function avatar(uid) {
@@ -275,19 +351,22 @@ function ticksSvg(t) {
 
 function renderChats() {
   const q = $('search').value.trim().toLowerCase();
-  const list = chats.filter((c) => !q || c.name.toLowerCase().includes(q));
+  // My own chat stays at the top, as on the phone.
+  const list = chats.filter((c) => !q || c.name.toLowerCase().includes(q) || (c.self && 'you'.includes(q)))
+    .sort((a, b) => (b.self ? 1 : 0) - (a.self ? 1 : 0));
   const el = $('chats');
   if (!gotState && !chats.length) return;
   if (!list.length) { el.innerHTML = `<div class="empty" style="background:none;padding:40px 20px">${q ? 'No chats found' : 'No chats yet'}</div>`; return; }
   el.innerHTML = list.map((c) => {
     const l = c.last;
     const prev = l ? (l.deleted ? '<i>This message was deleted</i>' : esc(l.text)) : '';
-    const cipher = l && !l.deleted && mask.on;
+    const typing = c.ty && phoneNow() - c.ty < 6000;
+    const cipher = l && !l.deleted && mask.on && !typing;
     return `<div class="chat ${c.id === current ? 'active' : ''}" data-id="${esc(c.id)}">
       <div class="avatar">${avatar(c.uid)}</div>
       <div class="mid">
         <div class="row1"><div class="name">${esc(c.name)}${c.self ? '' : ''}</div><div class="time" style="${c.unread ? 'color:var(--primary)' : ''}">${timeLabel(c.at)}</div></div>
-        <div class="row2">${l?.mine && l.tick ? ticksSvg(l.tick) : ''}<div class="prev ${cipher ? 'cipher' : ''}">${prev}</div>
+        <div class="row2">${l?.mine && l.tick ? ticksSvg(l.tick) : ''}<div class="prev ${typing ? 'typing' : cipher ? 'cipher' : ''}">${typing ? 'typing…' : prev}</div>
           ${c.temp ? `<span class="tag">${c.ended ? 'Ended' : 'Temporary'}</span>` : ''}${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</div>
       </div></div>`;
   }).join('');
@@ -298,17 +377,20 @@ $('search').addEventListener('input', renderChats);
 // ---------------- an open chat ----------------
 function openChat(id) {
   if (current === id) return;
+  if (current) typingOff();
   current = id; msgs.clear(); shownAt.clear(); revealed.clear(); replyTo = null; renderReply();
+  pres = null; sdTimer = 0; renderSd(); $('sdmenu').classList.add('hidden');
   $('empty').classList.add('hidden'); $('chatview').classList.remove('hidden');
   $('app').classList.add('open');
   $('msgs').innerHTML = '';
   renderHeader(); renderChats();
   send({ k: 'open', chat: id });
+  setTimeout(hereNow, 300);
   $('input').focus();
 }
 function closeChat() {
-  if (current) send({ k: 'close' });
-  current = null; msgs.clear(); shownAt.clear(); revealed.clear();
+  if (current) { typingOff(); send({ k: 'close' }); }
+  current = null; pres = null; $('emojipanel').classList.add('hidden'); msgs.clear(); shownAt.clear(); revealed.clear();
   $('chatview').classList.add('hidden'); $('empty').classList.remove('hidden');
   $('app').classList.remove('open');
   renderChats();
@@ -321,10 +403,75 @@ function renderHeader() {
   if (!c) return;
   $('chatav').innerHTML = avatar(c.uid);
   $('chatname').textContent = c.name;
-  $('chatsub').textContent = c.temp ? (c.ended ? 'Temporary chat · ended' : 'Temporary chat') : c.self ? 'Message yourself' : '';
+  // As the phone: typing / online / temporary chat / last seen; the in-chat dot after it (alone instead of last seen).
+  const p = pres || {};
+  const typing = p.typing;
+  let sub = '';
+  if (c.self) sub = 'Message yourself';
+  else if (c.blocked) sub = '';
+  else if (typing) sub = 'typing…';
+  else if (p.online) sub = 'online';
+  else if (c.temp) sub = c.ended ? 'Temporary chat · ended' : `Temporary chat${c.tempEnds ? ` · ${leftLabel(c.tempEnds - phoneNow())}` : ''}`;
+  else if (p.ls && !p.dot) sub = `last seen ${lastSeen(p.ls - phoneOffset)}`;
+  $('chatsub').innerHTML = `<span class="${typing ? 'typing' : ''}">${esc(sub)}</span>${p.dot && !c.self ? '<span class="dot" title="In this chat now"></span>' : ''}`;
   const ended = c.temp && c.ended;
   $('composer').classList.toggle('hidden', ended);
+  $('acallbtn').classList.toggle('hidden', !c.call?.a || ended);
+  $('vcallbtn').classList.toggle('hidden', !c.call?.v || ended);
+  renderSd();
 }
+function leftLabel(ms) {
+  const h = Math.max(0, Math.floor(ms / 3600000));
+  return h >= 24 ? `${Math.floor(h / 24)}d ${h % 24}h left` : h >= 1 ? `${h}h left` : `${Math.max(1, Math.floor(ms / 60000))}m left`;
+}
+function lastSeen(at) {
+  const d = new Date(at), now = new Date();
+  const hm = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return `today at ${hm}`;
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return `yesterday at ${hm}`;
+  return `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} at ${hm}`;
+}
+// typing goes out while typing (at most every 3 s), stops on send / leaving; the dot while this chat is in front
+let typingAt = 0;
+function typingNow() {
+  if (!current || Date.now() - typingAt < 3000) return;
+  typingAt = Date.now(); send({ k: 'typing', chat: current });
+}
+function typingOff() { if (typingAt && current) send({ k: 'typing', chat: current, off: true }); typingAt = 0; }
+let hereOn = false;
+function hereNow() {
+  const on = !!current && document.visibilityState === 'visible' && document.hasFocus();
+  if (on === hereOn && !on) return;
+  hereOn = on;
+  if (current) send({ k: 'here', chat: current, on });
+}
+window.addEventListener('focus', hereNow); window.addEventListener('blur', hereNow);
+document.addEventListener('visibilitychange', hereNow);
+setInterval(() => {
+  if (chats.some((c) => c.ty && phoneNow() - c.ty < 8000)) renderChats();
+  if (current) document.querySelectorAll('.sdleft[data-id]').forEach((el) => { const m = msgs.get(el.dataset.id); if (m) el.textContent = sdLabel(m); });
+}, 1000);
+
+// ---------------- self-destruct: the round timer button and its menu (as in the app) ----------------
+const fmtDurS = (s) => (s <= 0 ? 'Off' : s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`);
+function sdLabel(m) {
+  if (m.exp && m.readAt) return fmtDurS(Math.max(1, Math.floor((m.exp - phoneNow()) / 1000)));
+  return fmtDurS(m.sd);
+}
+function renderSd() {
+  const c = chats.find((x) => x.id === current);
+  const show = !!c && !(c.temp && c.ended) && !c.blocked;
+  const btn = $('sdbtn');
+  btn.classList.toggle('hidden', !show);
+  btn.classList.toggle('on', sdTimer > 0);
+  btn.title = sdTimer > 0 ? `Self-destruct: ${fmtDurS(sdTimer)} after read` : 'Self-destruct timer';
+  btn.querySelector('use').setAttribute('href', sdTimer > 0 ? '#i-timer' : '#i-timeroff');
+  $('sdmenu').innerHTML = '<div class="h">Self-destruct after read</div>' + sdOpts.map((o) => `<button data-sd="${o}">${fmtDurS(o)}${o === sdTimer ? '  ✓' : ''}</button>`).join('');
+  $('sdmenu').querySelectorAll('button').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const v = +b.dataset.sd; sdTimer = v; renderSd(); $('sdmenu').classList.add('hidden'); send({ k: 'timer', chat: current, sec: v }); }; });
+}
+$('sdbtn').onclick = (e) => { e.stopPropagation(); $('sdmenu').classList.toggle('hidden'); };
+document.addEventListener('click', (e) => { if (!$('sdmenu').contains(e.target)) $('sdmenu').classList.add('hidden'); });
 
 function markRead() {
   if (current && document.visibilityState === 'visible' && document.hasFocus()) send({ k: 'read', chat: current });
@@ -380,7 +527,7 @@ function msgEl(m) {
   row.dataset.plain = String(plain);
   const time = new Date(m.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const eye = chatMasked && !m.deleted ? `<svg class="eye" data-eye="1"><use href="#${plain ? 'i-eye' : 'i-eyeoff'}"/></svg>` : '';
-  const meta = (over) => `<span class="meta ${over ? 'over' : ''}">${eye}${m.timer ? '<svg class="eye" style="cursor:default"><use href="#i-timer"/></svg>' : ''}${m.star ? '★' : ''}${m.edited ? 'Edited ' : ''}${time}${m.mine && m.tick ? ticksSvg(m.tick) : ''}</span>`;
+  const meta = (over) => `<span class="meta ${over ? 'over' : ''}">${eye}${m.sd && !m.deleted ? `<svg class="eye" style="cursor:default;width:12px;height:12px"><use href="#i-timer"/></svg><span class="sdleft" data-id="${esc(m.id)}">${sdLabel(m)}</span> ` : m.timer ? '<svg class="eye" style="cursor:default;width:12px;height:12px"><use href="#i-timer"/></svg>' : ''}${m.star ? '★' : ''}${m.edited ? 'Edited ' : ''}${time}${m.mine && m.tick ? ticksSvg(m.tick) : ''}</span>`;
   let body = '', isMedia = false, over = false;
   if (m.deleted) {
     body = `<div class="txt" style="font-style:italic;opacity:.7">${m.mine ? 'You deleted this message' : 'This message was deleted'}</div>`;
@@ -411,7 +558,7 @@ function msgEl(m) {
     } else if (m.type === 'LOCATION' && m.loc) {
       const live = m.loc.liveUntil;
       const url = `https://www.google.com/maps/search/?api=1&query=${m.loc.lat},${m.loc.lng}`;
-      body += `<a class="loc" href="${url}" target="_blank" rel="noopener"><div class="map">📍</div><div class="lt">${esc(live ? 'Live location' : m.loc.name || 'Location')}</div>${
+      body += `<a class="loc" href="${url}" target="_blank" rel="noopener"><div class="map">${mapTiles(m.loc.lat, m.loc.lng)}<span class="pin">📍</span>${live ? '<span class="live">LIVE</span>' : ''}</div><div class="lt">${esc(live ? 'Live location' : m.loc.name || 'Location')}</div>${
         live ? `<div class="ls">${live > Date.now() ? `Until ${new Date(live).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Ended'}</div>` : m.loc.addr ? `<div class="ls">${esc(m.loc.addr)}</div>` : ''}</a>`;
     }
     if (m.text && !m.vo) {
@@ -434,6 +581,22 @@ function msgEl(m) {
   const auto = b.querySelector('[data-auto]');
   if (auto) getFile(m.id).then((f) => { if (f) auto.src = f.url; });
   return row;
+}
+// A square map (OpenStreetMap tiles around the spot), like the app's map bubbles.
+function mapTiles(lat, lng) {
+  const z = 15, size = 240, n = 2 ** z;
+  const x = (lng + 180) / 360 * n;
+  const r = lat * Math.PI / 180;
+  const y = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n;
+  const tx = Math.floor(x), ty = Math.floor(y);
+  const ox = size / 2 - (x - tx) * 256, oy = size / 2 - (y - ty) * 256;
+  let h = '';
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+    const l = ox + dx * 256, t = oy + dy * 256;
+    if (l > size || t > size || l + 256 < 0 || t + 256 < 0) continue;
+    h += `<img src="https://tile.openstreetmap.org/${z}/${(tx + dx + n) % n}/${ty + dy}.png" alt="" loading="lazy" style="position:absolute;left:${l}px;top:${t}px;width:256px;height:256px;max-width:none" referrerpolicy="strict-origin-when-cross-origin">`;
+  }
+  return h;
 }
 function linkify(s) {
   return s.replace(/\bhttps?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer" style="color:inherit">${u}</a>`);
@@ -533,13 +696,14 @@ function sendText() {
   const t = $('input').value.trim();
   if (!t || !current) return;
   send({ k: 'send', chat: current, text: t, reply: replyTo?.id || '' });
+  typingOff();
   $('input').value = ''; autosize();
   replyTo = null; renderReply();
 }
 $('sendbtn').onclick = sendText;
 $('input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendText(); } });
 const autosize = () => { const i = $('input'); i.style.height = 'auto'; i.style.height = `${Math.min(140, i.scrollHeight)}px`; };
-$('input').addEventListener('input', autosize);
+$('input').addEventListener('input', () => { autosize(); if ($('input').value.trim()) typingNow(); });
 
 // photos, videos and files: in 192 KB pieces; the phone sends them the usual way (made smaller, size limits)
 const uploads = new Map();
@@ -615,3 +779,506 @@ function toast(text) {
 if (!window.isSecureContext || !crypto?.subtle) {
   document.body.innerHTML = '<p style="padding:40px;font:16px system-ui">FrostApp Web needs a secure (https) page and a recent browser.</p>';
 } else resume();
+
+// ---------------- emoji (the app's list: groups, names and keywords; drawn with this computer's emoji font) ----------------
+let emojiData = null, emojiTab = -1;
+const RECENT = 'frostapp-web-emoji';
+const recentEmoji = () => { try { return JSON.parse(localStorage.getItem(RECENT) || '[]'); } catch { return []; } };
+$('emojibtn').onclick = async (e) => {
+  e.stopPropagation();
+  const p = $('emojipanel');
+  if (!p.classList.contains('hidden')) { p.classList.add('hidden'); $('input').focus(); return; }
+  p.classList.remove('hidden');
+  if (!emojiData) {
+    p.innerHTML = '<div style="padding:20px;color:var(--muted)">Loading emoji…</div>';
+    try { emojiData = await (await fetch('vendor/emoji.json')).json(); } catch { p.innerHTML = '<div style="padding:20px">Couldn’t load emoji</div>'; return; }
+    p.innerHTML = `<div class="tabs"><button data-t="-1" title="Recent">🕘</button>${emojiData.groups.map((g, i) => `<button data-t="${i}" title="${esc(g.name)}">${g.e[0][0]}</button>`).join('')}</div>
+      <input id="emojisearch" placeholder="Search emoji" autocomplete="off"><div class="grid" id="emojigrid"></div>`;
+    p.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => { $('emojisearch').value = ''; emojiTab = +b.dataset.t; renderEmoji(); }; });
+    $('emojisearch').addEventListener('input', renderEmoji);
+    if (!recentEmoji().length) emojiTab = 0;
+  }
+  renderEmoji();
+};
+function renderEmoji() {
+  const q = $('emojisearch').value.trim().toLowerCase();
+  document.querySelectorAll('#emojipanel .tabs button').forEach((b) => b.classList.toggle('on', !q && +b.dataset.t === emojiTab));
+  let html = '';
+  const btns = (list) => list.map((e) => `<button title="${esc(e[1].split(' ').slice(0, 4).join(' '))}">${e[0]}</button>`).join('');
+  if (q) {
+    const words = q.split(/\s+/);
+    const hits = emojiData.groups.flatMap((g) => g.e).filter((e) => words.every((w) => e[1].includes(w))).slice(0, 240);
+    html = hits.length ? btns(hits) : '<div class="gh">No emoji found</div>';
+  } else if (emojiTab === -1) {
+    html = `<div class="gh">Recent</div>${btns(recentEmoji().map((c) => [c, '']))}`;
+  } else {
+    const g = emojiData.groups[emojiTab];
+    html = `<div class="gh">${esc(g.name)}</div>${btns(g.e)}`;
+  }
+  const grid = $('emojigrid');
+  grid.innerHTML = html; grid.scrollTop = 0;
+  grid.querySelectorAll('button').forEach((b) => { b.onclick = () => insertEmoji(b.textContent); });
+}
+function insertEmoji(ch) {
+  const i = $('input');
+  const a = i.selectionStart ?? i.value.length, b = i.selectionEnd ?? i.value.length;
+  i.value = i.value.slice(0, a) + ch + i.value.slice(b);
+  i.selectionStart = i.selectionEnd = a + ch.length;
+  autosize(); typingNow();
+  const r = [ch, ...recentEmoji().filter((x) => x !== ch)].slice(0, 40);
+  localStorage.setItem(RECENT, JSON.stringify(r));
+}
+
+// ---------------- Updates (stories): the list and a viewer, like the app's ----------------
+let sideTab = 'chats';
+function setSideTab(t) {
+  sideTab = t;
+  $('tabchats').classList.toggle('on', t === 'chats'); $('tabupd').classList.toggle('on', t === 'upd');
+  $('chats').classList.toggle('hidden', t !== 'chats'); $('updates').classList.toggle('hidden', t !== 'upd');
+  $('search').placeholder = t === 'chats' ? 'Search chats' : 'Search updates';
+  if (t === 'upd') { send({ k: 'stories' }); renderUpdates(); } else renderChats();
+}
+$('tabchats').onclick = () => setSideTab('chats');
+$('tabupd').onclick = () => setSideTab('upd');
+$('search').addEventListener('input', () => { if (sideTab === 'upd') renderUpdates(); });
+
+function storyGroups() {
+  const by = new Map();
+  stories.forEach((st) => { if (!by.has(st.uid)) by.set(st.uid, []); by.get(st.uid).push(st); });
+  return [...by.values()].map((list) => ({ uid: list[0].uid, name: list[0].name, own: list[0].own, muted: list[0].muted, list,
+    last: list[list.length - 1].at, unseen: list.some((x) => !x.seen) }));
+}
+function ringStyle(g) {
+  // one segment per update: green (purple for close friends) until seen, grey once seen (mine keep their colour)
+  const n = g.list.length, gap = n > 1 ? 3 : 0;
+  const parts = g.list.map((st, i) => {
+    const col = (!st.seen || g.own) ? (st.cf ? '#A855F7' : 'var(--primary)') : 'color-mix(in srgb, var(--text) 30%, transparent)';
+    const a = i * 360 / n, b = (i + 1) * 360 / n - gap;
+    return `${col} ${a}deg ${b}deg, transparent ${b}deg ${(i + 1) * 360 / n}deg`;
+  });
+  return `background: conic-gradient(${parts.join(', ')})`;
+}
+function renderUpdates() {
+  const groups = storyGroups();
+  const unseen = groups.filter((g) => !g.own && !g.muted && g.unseen).length;
+  $('updbadge').textContent = unseen; $('updbadge').classList.toggle('hidden', !unseen);
+  if (sideTab !== 'upd') return;
+  const q = $('search').value.trim().toLowerCase();
+  const f = groups.filter((g) => !q || g.name.toLowerCase().includes(q));
+  const row = (g) => `<div class="upd ${g.muted ? 'muted' : ''}" data-uid="${esc(g.uid)}"><div class="ring" style="${ringStyle(g)}"><div class="avatar">${avatar(g.uid)}</div></div>
+    <div><div class="nm">${esc(g.name)}</div><div class="tm">${timeLabel(g.last)}</div></div></div>`;
+  const mine = f.filter((g) => g.own), others = f.filter((g) => !g.own);
+  const recent = others.filter((g) => !g.muted && g.unseen).sort((a, b) => b.last - a.last);
+  const viewed = others.filter((g) => !g.muted && !g.unseen).sort((a, b) => b.last - a.last);
+  const muted = others.filter((g) => g.muted);
+  let h = '';
+  if (mine.length) h += `<div class="sec">Status</div>${mine.map(row).join('')}`;
+  if (recent.length) h += `<div class="sec">Recent updates</div>${recent.map(row).join('')}`;
+  if (viewed.length) h += `<div class="sec">Viewed updates</div>${viewed.map(row).join('')}`;
+  if (muted.length) h += `<div class="sec">Muted updates</div>${muted.map(row).join('')}`;
+  if (!h) h = `<div class="empty" style="background:none;padding:40px 20px">${q ? 'No updates found' : 'No updates yet'}<div style="font-size:13px;margin-top:8px">Post updates from your phone.</div></div>`;
+  $('updates').innerHTML = h;
+  $('updates').querySelectorAll('.upd').forEach((d) => { d.onclick = () => openStories(d.dataset.uid); });
+}
+
+function getRemote(id, cmd) {
+  const f = files.get(id);
+  if (f?.url) return Promise.resolve(f);
+  return new Promise((resolve) => {
+    if (f) { f.waiting.push(resolve); return; }
+    files.set(id, { parts: [], got: 0, waiting: [resolve] });
+    send(cmd);
+  });
+}
+let sv = null; // the story viewer
+function openStories(uid) {
+  const groups = storyGroups();
+  const order = [...groups.filter((g) => g.own), ...groups.filter((g) => !g.own && !g.muted && g.unseen), ...groups.filter((g) => !g.own && !g.muted && !g.unseen), ...groups.filter((g) => !g.own && g.muted)];
+  const gi = order.findIndex((g) => g.uid === uid);
+  if (gi < 0) return;
+  const g = order[gi];
+  const start = g.own ? 0 : Math.max(0, g.list.findIndex((x) => !x.seen));
+  closeStory();
+  const el = document.createElement('div'); el.className = 'story';
+  el.innerHTML = `<div class="stage"><div class="bars"></div><div class="head"></div><div class="loading">Getting it from your phone…</div>
+    <div class="media"></div><div class="cap hidden"></div><div class="nav l"></div><div class="nav r"></div></div>
+    <button class="iconbtn x" title="Close"><svg><use href="#i-close"/></svg></button>`;
+  document.body.appendChild(el);
+  sv = { el, order, gi, i: start, timer: 0, audio: null, paused: false };
+  el.querySelector('.x').onclick = closeStory;
+  el.querySelector('.nav.l').onclick = () => storyStep(-1);
+  el.querySelector('.nav.r').onclick = () => storyStep(1);
+  el.onclick = (e) => { if (e.target === el) closeStory(); };
+  showStory();
+}
+function closeStory() {
+  if (!sv) return;
+  clearInterval(sv.timer); sv.audio?.pause(); sv.el.remove(); sv = null;
+}
+document.addEventListener('keydown', (e) => {
+  if (!sv) return;
+  if (e.key === 'ArrowRight') storyStep(1); else if (e.key === 'ArrowLeft') storyStep(-1); else if (e.key === 'Escape') closeStory();
+});
+function storyStep(d) {
+  if (!sv) return;
+  const g = sv.order[sv.gi];
+  sv.i += d;
+  if (sv.i < 0) { if (sv.gi > 0) { sv.gi--; sv.i = sv.order[sv.gi].list.length - 1; } else sv.i = 0; }
+  else if (sv.i >= g.list.length) { sv.gi++; sv.i = 0; if (sv.gi >= sv.order.length) { closeStory(); return; } }
+  showStory();
+}
+async function showStory() {
+  const s0 = sv; if (!s0) return;
+  clearInterval(s0.timer); s0.audio?.pause(); s0.audio = null;
+  const g = s0.order[s0.gi], st = g.list[s0.i];
+  const el = s0.el;
+  el.querySelector('.bars').innerHTML = g.list.map((_, k) => `<div><i style="width:${k < s0.i ? 100 : 0}%"></i></div>`).join('');
+  const song = st.song ? `♪ ${esc(st.song.title)}${st.song.artist ? ` · ${esc(st.song.artist)}` : ''}` : '';
+  el.querySelector('.head').innerHTML = `<div class="avatar">${avatar(st.uid)}</div><div><div class="nm">${esc(st.own ? 'My status' : st.name)}</div>
+    <div class="sub">${timeLabel(st.at)}${song ? ` · ${song}` : ''}${st.reshared ? ' · Reshared story' : ''}</div></div>${st.cf ? `<span class="cf">${esc(st.cf.e)} ›</span>` : ''}`;
+  const cap = el.querySelector('.cap');
+  cap.textContent = st.caption || ''; cap.classList.toggle('hidden', !st.caption || !st.video);
+  const box = el.querySelector('.media'); box.innerHTML = '';
+  el.querySelector('.loading').classList.remove('hidden');
+  const f = await getRemote(`story:${st.id}`, { k: 'story', id: st.id });
+  if (sv !== s0 || s0.order[s0.gi].list[s0.i] !== st) return;
+  el.querySelector('.loading').classList.add('hidden');
+  if (!f) { el.querySelector('.loading').textContent = 'Couldn’t get this update'; el.querySelector('.loading').classList.remove('hidden'); return; }
+  let dur = 5000;
+  if (st.video) {
+    const v = document.createElement('video'); v.src = f.url; v.autoplay = true; v.playsInline = true; box.appendChild(v);
+    v.onloadedmetadata = () => { dur = Math.min(60000, (v.duration || 5) * 1000); };
+    v.onended = () => storyStep(1);
+  } else {
+    const im = document.createElement('img'); im.src = f.url; box.appendChild(im);
+  }
+  if (!st.own && !st.seen) { st.seen = true; send({ k: 'storySeen', id: st.id }); renderUpdates(); }
+  // the song: its online preview, or the clip the poster picked on their phone
+  if (st.song) {
+    let src = st.song.url;
+    if (st.song.local) { const a = await getRemote(`song:${st.id}`, { k: 'storySong', id: st.id }); src = a?.url || ''; }
+    if (src && sv === s0) { s0.audio = new Audio(src); s0.audio.play().catch(() => {}); }
+  }
+  const t0 = Date.now();
+  const bar = el.querySelectorAll('.bars i')[s0.i];
+  s0.timer = setInterval(() => {
+    const p = Math.min(1, (Date.now() - t0) / dur);
+    if (bar) bar.style.width = `${p * 100}%`;
+    if (p >= 1 && !st.video) storyStep(1);
+  }, 50);
+}
+
+// ---------------- calls: this browser does the call (microphone, camera, WebRTC); the phone places it ----------------
+// Same as the app: free STUN only; one fresh attempt if not connected 2.5 s after answering, then a few quiet retries.
+let call = null;
+let ring = null; // { id, chat, name, uid, video, tone }
+const iconUse = (id) => `<svg><use href="#${id}"/></svg>`;
+
+$('acallbtn').onclick = () => startCall(false);
+$('vcallbtn').onclick = () => startCall(true);
+function startCall(video) {
+  if (!current || call) return;
+  const c = chats.find((x) => x.id === current);
+  if (!c) return;
+  if (!confirm(`Start a ${video ? 'video' : 'voice'} call with ${c.name}?`)) return;
+  call = { id: null, chat: c.id, uid: c.uid, name: c.name, video, outgoing: true, pc: null, local: null, pending: [], gen: 0, retries: 0, connected: false, cancelled: false, camOn: video, micOn: true };
+  callScreen('Calling…');
+  send({ k: 'call', chat: c.id, video });
+}
+
+function callScreen(status) {
+  let el = document.querySelector('.callscr');
+  if (!el) {
+    el = document.createElement('div'); el.className = 'callscr';
+    el.innerHTML = `<video class="remote hidden" autoplay playsinline></video><video class="local hidden" autoplay playsinline muted></video>
+      <div class="who"><div class="avatar"></div><div class="nm"></div><div class="st"></div></div><div class="ctl"></div>`;
+    document.body.appendChild(el);
+  }
+  const c = call || ring;
+  el.querySelector('.avatar').innerHTML = avatar(c.uid);
+  el.querySelector('.nm').textContent = c.name;
+  el.querySelector('.st').innerHTML = esc(status ?? el.querySelector('.st').textContent) + (call?.theirSig != null ? bars(call.theirSig) : '');
+  const ctl = el.querySelector('.ctl');
+  if (ring && !call) {
+    ctl.innerHTML = `<button class="end" data-a="dec" title="Decline">${iconUse('i-end')}</button><button class="ans" data-a="ans" title="Answer">${iconUse(ring.video ? 'i-video' : 'i-call')}</button>`;
+  } else {
+    ctl.innerHTML = `<button data-a="mic" class="${call.micOn ? '' : 'off'}" title="Microphone">${iconUse(call.micOn ? 'i-mic' : 'i-micoff')}</button>
+      <button data-a="cam" class="${call.camOn ? '' : 'off'}" title="Camera">${iconUse(call.camOn ? 'i-video' : 'i-videooff')}</button>
+      <button class="end" data-a="end" title="End call">${iconUse('i-end')}</button>`;
+  }
+  ctl.querySelectorAll('button').forEach((b) => { b.onclick = () => callAction(b.dataset.a); });
+  const theirVideo = call?.theirVideo;
+  el.classList.toggle('vid', !!theirVideo);
+  el.querySelector('.remote').classList.toggle('hidden', !theirVideo);
+  el.querySelector('.local').classList.toggle('hidden', !call?.camOn);
+}
+function bars(n) {
+  const col = n <= 1 ? '#E53935' : n === 2 ? '#F9A825' : '#43A047';
+  return `<span class="bars4">${[1, 2, 3, 4].map((k) => `<i style="height:${k * 25}%;${k <= n ? `background:${col}` : ''}"></i>`).join('')}</span>`;
+}
+function closeCallScreen(text) {
+  const el = document.querySelector('.callscr');
+  if (!el) return;
+  if (text) { el.querySelector('.st').textContent = text; el.querySelector('.ctl').innerHTML = ''; setTimeout(() => el.remove(), 2200); } else el.remove();
+}
+
+async function callAction(a) {
+  if (a === 'ans') return answerRing();
+  if (a === 'dec') { send({ k: 'cdec', id: ring.id }); stopRing(); closeCallScreen(); ring = null; return; }
+  if (!call) return;
+  if (a === 'end') {
+    if (call.id) send({ k: 'cend', id: call.id }); else call.cancelled = true;
+    teardown(); closeCallScreen('Call ended'); return;
+  }
+  if (a === 'mic') { call.micOn = !call.micOn; call.local?.getAudioTracks().forEach((t) => { t.enabled = call.micOn; }); callScreen(); }
+  if (a === 'cam') {
+    call.camOn = !call.camOn;
+    if (call.camOn && !call.local?.getVideoTracks().length) {
+      try {
+        const v = await navigator.mediaDevices.getUserMedia({ video: true });
+        const t = v.getVideoTracks()[0];
+        call.local.addTrack(t);
+        const tr = call.pc?.getTransceivers().find((x) => x.receiver.track?.kind === 'video');
+        if (tr) { tr.direction = 'sendrecv'; await tr.sender.replaceTrack(t); }
+      } catch { call.camOn = false; toast('Couldn’t turn the camera on'); }
+    }
+    call.local?.getVideoTracks().forEach((t) => { t.enabled = call.camOn; });
+    document.querySelector('.callscr .local').srcObject = call.local;
+    sendCtl(); callScreen();
+  }
+}
+
+async function getMedia(video) {
+  try { return await navigator.mediaDevices.getUserMedia({ audio: true, video }); } catch (e) {
+    if (video) { try { return await navigator.mediaDevices.getUserMedia({ audio: true }); } catch {} }
+    throw e;
+  }
+}
+
+function newPc() {
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: call.ice || ['stun:stun.l.google.com:19302'] }] });
+  pc.onicecandidate = (e) => { if (e.candidate && call?.id) send({ k: 'csig', id: call.id, t: 'ice', mid: e.candidate.sdpMid || '', idx: e.candidate.sdpMLineIndex || 0, c: e.candidate.candidate }); };
+  pc.ontrack = (e) => {
+    const v = document.querySelector('.callscr .remote');
+    if (!v) return;
+    if (!call.remote) { call.remote = new MediaStream(); v.srcObject = call.remote; }
+    call.remote.addTrack(e.track);
+    v.play().catch(() => {});
+  };
+  pc.ondatachannel = (e) => attachCtl(e.channel);
+  pc.onconnectionstatechange = () => onLink(pc.connectionState);
+  return pc;
+}
+function attachCtl(dc) {
+  call.dc = dc;
+  dc.onopen = sendCtl;
+  dc.onmessage = (e) => {
+    try {
+      const o = JSON.parse(e.data);
+      if ('sig' in o) call.theirSig = o.sig;
+      if ('video' in o || 'screen' in o) call.theirVideo = !!(o.video || o.screen);
+      callScreen();
+    } catch {}
+  };
+}
+function sendCtl() {
+  if (call?.dc?.readyState === 'open') call.dc.send(JSON.stringify({ video: !!call.camOn, screen: false, ...(call.mySig != null ? { sig: call.mySig } : {}) }));
+}
+
+async function callGo(m) {
+  if (m.outgoing) {
+    if (!call || call.id) return;
+    call.id = m.id; call.ice = m.ice;
+    if (call.cancelled) { send({ k: 'cend', id: m.id }); teardown(); return; }
+  } else {
+    if (!ring || ring.id !== m.id) return;
+    stopRing();
+    call = { id: m.id, chat: m.chat, uid: m.uid, name: m.name, video: m.video, outgoing: false, pending: [], gen: 0, retries: 0, connected: false, camOn: m.video, micOn: true, ice: m.ice };
+    ring = null;
+  }
+  callScreen(m.outgoing ? 'Calling…' : 'Connecting…');
+  try {
+    call.local = await getMedia(call.video);
+  } catch {
+    callErr('FrostApp Web needs your microphone for calls. Allow it in the browser and try again.');
+    if (call?.id) send({ k: 'cend', id: call.id });
+    teardown(); return;
+  }
+  if (!call) return;
+  call.camOn = call.local.getVideoTracks().length > 0;
+  document.querySelector('.callscr .local').srcObject = call.local;
+  const pc = call.pc = newPc();
+  if (call.outgoing) {
+    // as the app: audio, plus a video slot from the start (so the camera can come on later), and the "ctl" channel
+    pc.addTrack(call.local.getAudioTracks()[0], call.local);
+    const vt = call.local.getVideoTracks()[0];
+    if (vt) pc.addTrack(vt, call.local); else pc.addTransceiver('video', { direction: 'sendrecv' });
+    attachCtl(pc.createDataChannel('ctl'));
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    send({ k: 'csig', id: call.id, t: 'offer', sdp: pc.localDescription.sdp });
+  } else {
+    await pc.setRemoteDescription({ type: 'offer', sdp: m.offer });
+    const trs = pc.getTransceivers();
+    const at = trs.find((t) => t.receiver.track?.kind === 'audio'), vtr = trs.find((t) => t.receiver.track?.kind === 'video');
+    if (at) { at.direction = 'sendrecv'; await at.sender.replaceTrack(call.local.getAudioTracks()[0]); }
+    const vt = call.local.getVideoTracks()[0];
+    if (vtr) { vtr.direction = 'sendrecv'; if (vt) await vtr.sender.replaceTrack(vt); }
+    const ans = await pc.createAnswer();
+    await pc.setLocalDescription(ans);
+    send({ k: 'csig', id: call.id, t: 'answer', sdp: pc.localDescription.sdp });
+    flushIce();
+    startConnecting();
+  }
+  callScreen();
+}
+function flushIce() { const p = call.pending; call.pending = []; p.forEach((c) => call.pc.addIceCandidate(c).catch(() => {})); }
+
+async function callSignal(m) {
+  if (!call || m.id !== call.id || !call.pc) return;
+  const pc = call.pc;
+  switch (m.t) {
+    case 'ringing': callScreen('Ringing…'); break;
+    case 'answer':
+      await pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => {});
+      callScreen('Connecting…'); flushIce(); startConnecting(); break;
+    case 'ice': {
+      const c = { candidate: m.c, sdpMid: m.mid || null, sdpMLineIndex: m.idx };
+      if (pc.remoteDescription) pc.addIceCandidate(c).catch(() => {}); else call.pending.push(c);
+      break;
+    }
+    case 'restart': if (call.outgoing && !call.connected && m.gen > call.gen) freshAttempt(); break;
+    case 'reoffer':
+      if (!call.outgoing && m.gen > call.gen) {
+        call.gen = m.gen;
+        await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+        const a = await pc.createAnswer(); await pc.setLocalDescription(a);
+        send({ k: 'csig', id: call.id, t: 'reanswer', sdp: pc.localDescription.sdp, gen: m.gen });
+      }
+      break;
+    case 'reanswer': if (call.outgoing && m.gen === call.gen) pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(() => {}); break;
+  }
+}
+// only the calling side makes a fresh attempt; the answering side asks for one
+async function freshAttempt() {
+  if (!call || call.connected) return;
+  if (!call.outgoing) { send({ k: 'csig', id: call.id, t: 'restart', gen: call.gen + 1 }); return; }
+  if (Date.now() - (call.restartAt || 0) < 1000) return;
+  call.restartAt = Date.now();
+  const gen = call.gen + 1;
+  try {
+    const o = await call.pc.createOffer({ iceRestart: true });
+    await call.pc.setLocalDescription(o);
+    call.gen = gen;
+    send({ k: 'csig', id: call.id, t: 'reoffer', sdp: call.pc.localDescription.sdp, gen });
+  } catch {}
+}
+function startConnecting() {
+  const c0 = call;
+  setTimeout(() => { if (call === c0 && !c0.connected) freshAttempt(); }, 2500);
+  watchAttempt(15000);
+}
+function watchAttempt(ms) {
+  const c0 = call;
+  clearTimeout(c0.watch);
+  c0.watch = setTimeout(() => {
+    if (call !== c0 || c0.connected) return;
+    if (c0.retries < 3) { c0.retries++; freshAttempt(); watchAttempt(10000); return; }
+    const blocked = c0.pc?.iceConnectionState === 'failed';
+    send({ k: 'cstate', id: c0.id, s: 'failed', blocked });
+  }, ms);
+}
+function onLink(state) {
+  if (!call) return;
+  if (state === 'connected') {
+    if (!call.connected) { call.connected = true; call.connectedAt = Date.now(); send({ k: 'cstate', id: call.id, s: 'connected' }); }
+    clearTimeout(call.lost);
+    callScreen('');
+    tickCall();
+  } else if (state === 'disconnected' && call.connected) {
+    callScreen('Reconnecting…');
+    const c0 = call;
+    call.lost = setTimeout(() => { if (call === c0 && c0.pc.connectionState !== 'connected') { send({ k: 'cend', id: c0.id }); teardown(); closeCallScreen('Call ended'); } }, 15000);
+  } else if (state === 'failed') {
+    if (call.connected) { send({ k: 'cend', id: call.id }); teardown(); closeCallScreen('Call ended'); }
+    else if (call.retries < 3) { call.retries++; freshAttempt(); watchAttempt(10000); }
+  }
+}
+function tickCall() {
+  const c0 = call;
+  clearInterval(c0.tick);
+  c0.tick = setInterval(async () => {
+    if (call !== c0) { clearInterval(c0.tick); return; }
+    const s = Math.floor((Date.now() - c0.connectedAt) / 1000);
+    const st = document.querySelector('.callscr .st');
+    if (st && c0.pc.connectionState === 'connected') st.innerHTML = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${c0.theirSig != null ? bars(c0.theirSig) : ''}`;
+    // my signal bars, from the connection's round trip (sent to them over "ctl", as the app does)
+    if (s % 5 === 0) {
+      try {
+        const stats = await c0.pc.getStats();
+        let rtt = null;
+        stats.forEach((r) => { if (r.type === 'candidate-pair' && r.nominated && r.currentRoundTripTime != null) rtt = r.currentRoundTripTime; });
+        if (rtt != null) { const b = rtt < 0.15 ? 4 : rtt < 0.3 ? 3 : rtt < 0.6 ? 2 : 1; if (b !== c0.mySig) { c0.mySig = b; sendCtl(); } }
+      } catch {}
+    }
+  }, 1000);
+}
+function teardown() {
+  if (!call) return;
+  clearTimeout(call.watch); clearTimeout(call.lost); clearInterval(call.tick);
+  try { call.pc?.close(); } catch {}
+  call.local?.getTracks().forEach((t) => t.stop());
+  call = null;
+}
+function callEnded(m) {
+  if (!call || (m.id && call.id !== m.id)) return;
+  teardown(); closeCallScreen(m.text || 'Call ended');
+}
+function callErr(msg) {
+  toast(msg || 'Couldn’t make the call');
+  if (ring?.answered && !call) { ring = null; closeCallScreen(); }
+  if (call && !call.connected) { teardown(); closeCallScreen(); }
+}
+
+// a call ringing on the phone rings here too: answer here, or decline
+function incomingRing(m) {
+  if (call || (ring && ring.id === m.id)) return;
+  ring = { id: m.id, chat: m.chat, uid: m.uid, name: m.name, video: m.video };
+  callScreen(`Incoming ${m.video ? 'video' : 'voice'} call`);
+  startRing();
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('FrostApp', { body: 'Incoming call', icon: '../icon.svg', tag: 'frostapp-call' });
+}
+function ringEnded(id) {
+  if (!ring || ring.id !== id || ring.answered) return; // answered here: the phone stopped ringing for us
+  stopRing(); ring = null;
+  if (!call) closeCallScreen();
+}
+function answerRing() {
+  if (!ring) return;
+  stopRing();
+  ring.answered = true;
+  callScreen('Connecting…');
+  document.querySelector('.callscr .ctl').innerHTML = '';
+  send({ k: 'cans', id: ring.id });
+  const r0 = ring;
+  setTimeout(() => { if (ring === r0 && !call) { ring = null; closeCallScreen('That call has ended'); } }, 20000);
+}
+let ringCtx = null;
+function startRing() {
+  stopRing();
+  try {
+    ringCtx = new AudioContext();
+    const beep = () => {
+      if (!ringCtx) return;
+      [0, 0.4].forEach((d) => {
+        const o = ringCtx.createOscillator(), g = ringCtx.createGain();
+        o.frequency.value = 440; o.connect(g); g.connect(ringCtx.destination);
+        g.gain.setValueAtTime(0.15, ringCtx.currentTime + d); g.gain.setValueAtTime(0, ringCtx.currentTime + d + 0.3);
+        o.start(ringCtx.currentTime + d); o.stop(ringCtx.currentTime + d + 0.32);
+      });
+    };
+    beep(); ringCtx.iv = setInterval(beep, 2500);
+  } catch {}
+}
+function stopRing() { if (ringCtx) { clearInterval(ringCtx.iv); ringCtx.close().catch(() => {}); ringCtx = null; } }
+window.addEventListener('beforeunload', () => { if (call?.id) send({ k: 'cend', id: call.id }); });
