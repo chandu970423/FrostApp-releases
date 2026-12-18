@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="green">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,182 +8,258 @@
 <meta property="og:title" content="FrostApp · private chats, even on screen">
 <meta property="og:description" content="Free private chat app for Android: on-screen masking, messages that leave the server once delivered, app lock, disguise icons, view once, offline chats and calls.">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#0b1a2b">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>
+  // Theme before first paint (no flash): the saved choice, else Green with the phone's light / dark.
+  (function () {
+    var d = document.documentElement, t = null, m = null;
+    try { t = localStorage.getItem('frost-theme'); m = localStorage.getItem('frost-mode'); } catch (e) {}
+    d.dataset.theme = /^(green|blue|glassy)$/.test(t) ? t : 'green';
+    d.dataset.mode = /^(light|dark)$/.test(m) ? m : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  })();
+</script>
 <style>
+  /* ---------- the app's own theme colours (ThemeModel.kt) ---------- */
   :root {
-    --bg: #07131f;
-    --bg2: #0c2136;
-    --card: rgba(255,255,255,.055);
-    --card-line: rgba(191,227,250,.14);
-    --text: #e9f4fc;
-    --muted: #a7bfd2;
-    --accent: #7fc2ec;
-    --accent-strong: #bfe3fa;
-    --button: #bfe3fa;
-    --button-text: #08243d;
-    --mask: #8fb7d4;
-    --bubble-me: #134a73;
-    --bubble-them: #10263b;
-    --shadow: 0 18px 50px rgba(0,0,0,.35);
+    --primary: #1DAA61; --on-primary: #ffffff; --title: #1DAA61;
+    --bg: #ffffff; --bar: rgba(255,255,255,.92); --surface: #F0F2F5; --surface-line: rgba(17,27,33,.08);
+    --chat: #EFE7DE; --out: #D9FDD3; --in: #ffffff; --text: #111B21; --muted: #667781; --tick: #53BDEB;
+    --pill: rgba(29,170,97,.14); --mask: #54656F;
+    --i-shield: #ffffff; --i-bubble: #C8F5D9; --i-ink: #0B6B3A; --i-dot: #7FD9A3; --i-tile1: #D3F3E0; --i-tile2: #9EDFBA;
   }
-  @media (prefers-color-scheme: light) {
-    :root {
-      --bg: #f2f8fd;
-      --bg2: #dcecf8;
-      --card: rgba(255,255,255,.78);
-      --card-line: rgba(11,79,138,.12);
-      --text: #0b2236;
-      --muted: #4a6478;
-      --accent: #0b4f8a;
-      --accent-strong: #0b4f8a;
-      --button: #0b4f8a;
-      --button-text: #ffffff;
-      --mask: #5d7f99;
-      --bubble-me: #cde6f8;
-      --bubble-them: #ffffff;
-      --shadow: 0 18px 50px rgba(11,79,138,.14);
-    }
+  [data-theme="green"][data-mode="dark"] {
+    --primary: #21C063; --on-primary: #0A1014; --title: #ffffff;
+    --bg: #0A1014; --bar: rgba(10,16,20,.92); --surface: #111B21; --surface-line: rgba(233,237,239,.08);
+    --chat: #0B141A; --out: #005C4B; --in: #202C33; --text: #E9EDEF; --muted: #8696A0; --tick: #53BDEB;
+    --pill: rgba(33,192,99,.16); --mask: #8696A0;
   }
+  [data-theme="blue"] { --i-bubble: #BFE3FA; --i-ink: #0B4F8A; --i-dot: #7FC2EC; --i-tile1: #D3EAFA; --i-tile2: #9BCBEE; }
+  [data-theme="blue"][data-mode="light"] {
+    --primary: #1E6FD9; --on-primary: #ffffff; --title: #1E6FD9;
+    --bg: #ffffff; --bar: rgba(255,255,255,.92); --surface: #F0F4F9; --surface-line: rgba(17,27,33,.08);
+    --chat: #E6EDF6; --out: #D5E6FF; --in: #ffffff; --text: #111B21; --muted: #5F6F82; --tick: #0B63CE;
+    --pill: rgba(30,111,217,.12); --mask: #546478;
+  }
+  [data-theme="blue"][data-mode="dark"] {
+    --primary: #3D8BFD; --on-primary: #ffffff; --title: #ffffff;
+    --bg: #0A0F16; --bar: rgba(10,15,22,.92); --surface: #111A24; --surface-line: rgba(233,237,239,.08);
+    --chat: #0B121B; --out: #1D4A86; --in: #1C2733; --text: #E9EDEF; --muted: #8796A8; --tick: #6CC4FF;
+    --pill: rgba(61,139,253,.16); --mask: #8796A8;
+  }
+  [data-theme="glassy"] { --i-bubble: #DCDCFF; --i-ink: #3B3BA8; --i-dot: #A9A9F5; --i-tile1: #DFDFFC; --i-tile2: #B2B2EF; }
+  [data-theme="glassy"][data-mode="light"] {
+    --primary: #5B5BD6; --on-primary: #ffffff; --title: #5B5BD6;
+    --bg: #E8ECF8; --bar: rgba(255,255,255,.55); --surface: rgba(255,255,255,.55); --surface-line: rgba(255,255,255,.75);
+    --chat: #DDE3F5; --out: rgba(124,124,240,.80); --in: rgba(255,255,255,.88); --text: #1A1D2B; --muted: #5A6080; --tick: #00B3FF;
+    --pill: rgba(91,91,214,.14); --mask: #4E5478; --out-text: #ffffff; --out-mask: rgba(255,255,255,.85); --out-tick: #ffffff;
+  }
+  [data-theme="glassy"][data-mode="dark"] {
+    --primary: #8B8BFF; --on-primary: #0C0F1D; --title: #ffffff;
+    --bg: #0C0F1D; --bar: rgba(26,31,51,.45); --surface: rgba(29,36,60,.50); --surface-line: rgba(255,255,255,.10);
+    --chat: #0A0D1A; --out: rgba(91,91,214,.60); --in: rgba(29,36,60,.78); --text: #EDEFFA; --muted: #9AA0C3; --tick: #4FD1FF;
+    --pill: rgba(139,139,255,.18); --mask: #9AA0C3; --out-text: #EDEFFA;
+  }
+
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   body {
-    margin: 0;
+    margin: 0; color: var(--text); background: var(--bg);
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-    color: var(--text);
-    background:
-      radial-gradient(1200px 600px at 85% -10%, rgba(127,194,236,.18), transparent 60%),
-      radial-gradient(900px 500px at -10% 30%, rgba(91,91,214,.12), transparent 60%),
-      linear-gradient(180deg, var(--bg), var(--bg2));
-    background-attachment: fixed;
-    line-height: 1.6;
-    -webkit-font-smoothing: antialiased;
+    line-height: 1.6; -webkit-font-smoothing: antialiased;
+    transition: background-color .25s ease, color .25s ease;
   }
-  a { color: var(--accent); }
-  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 22px; }
+  /* Glassy: the app's glow behind frosted cards */
+  [data-theme="glassy"] body {
+    background:
+      radial-gradient(1100px 800px at 0% 0%, color-mix(in srgb, var(--primary) 32%, transparent), transparent 65%),
+      radial-gradient(1100px 900px at 100% 100%, rgba(0,194,255,.24), transparent 65%),
+      var(--bg);
+    background-attachment: fixed;
+  }
+  a { color: var(--primary); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+  /* ---------- top bar (like the app's header) ---------- */
+  .bar {
+    position: sticky; top: 0; z-index: 10; background: var(--bar);
+    backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%);
+    border-bottom: 1px solid var(--surface-line);
+  }
+  .bar .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+  .brand b { color: var(--title); font-size: 1.3rem; letter-spacing: .2px; }
+  .tile { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--i-tile1), var(--i-tile2)); flex: none; }
+  .tile svg { width: 30px; height: 30px; }
+  .tile.big { width: 76px; height: 76px; border-radius: 22px; box-shadow: 0 10px 30px color-mix(in srgb, var(--primary) 30%, transparent); }
+  .tile.big svg { width: 60px; height: 60px; }
+
+  .picker { display: flex; align-items: center; gap: 4px; padding: 4px 5px 4px 12px; border-radius: 999px;
+    background: var(--surface); border: 1px solid var(--surface-line); }
+  .picker button { border: 0; cursor: pointer; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+    background: transparent; color: var(--text); padding: 0; }
+  .picker .sw { position: relative; }
+  .picker .sw i { width: 20px; height: 20px; border-radius: 50%; display: block; }
+  .picker .sw[aria-pressed="true"]::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; border: 2px solid var(--text); }
+  .sw-green i { background: #1DAA61; }
+  .sw-blue i { background: #1E6FD9; }
+  .sw-glassy i { background: linear-gradient(135deg, #8B8BFF, #5B5BD6 55%, #00C2FF); }
+  .picker .sep { width: 1px; height: 20px; background: color-mix(in srgb, var(--text) 15%, transparent); margin: 0 3px; }
+  .picker svg { width: 18px; height: 18px; }
+  .picker button:focus-visible, .btn:focus-visible, .ghost:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+  .label-sm { font-size: .8rem; color: var(--muted); margin-right: 2px; }
 
   /* ---------- hero ---------- */
-  header.hero { padding: 64px 0 40px; }
+  .hero { padding: 56px 0 30px; }
   .hero-grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; }
-  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
-  .brand .tile { width: 58px; height: 58px; border-radius: 16px; display: grid; place-items: center;
-    background: linear-gradient(135deg, #d3eafa, #9bcbee); box-shadow: 0 8px 22px rgba(11,79,138,.28); }
-  .brand svg { width: 46px; height: 46px; }
-  .brand span { font-weight: 700; font-size: 1.35rem; letter-spacing: .2px; }
-  h1 { font-size: clamp(2.1rem, 5vw, 3.3rem); line-height: 1.1; margin: 0 0 18px; letter-spacing: -.5px; }
-  h1 em { font-style: normal; color: var(--accent-strong); }
-  .lead { font-size: 1.13rem; color: var(--muted); margin: 0 0 30px; max-width: 34em; }
+  h1 { font-size: clamp(2.2rem, 5.2vw, 3.5rem); line-height: 1.07; margin: 18px 0 18px; letter-spacing: -1px; }
+  h1 em { font-style: normal; color: var(--primary); }
+  .lead { font-size: 1.12rem; color: var(--muted); margin: 0 0 28px; max-width: 34em; }
   .cta { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
-  .btn {
-    display: inline-flex; align-items: center; gap: 10px;
-    background: var(--button); color: var(--button-text);
-    font-weight: 700; font-size: 1.05rem; text-decoration: none;
-    padding: 15px 26px; border-radius: 999px; box-shadow: var(--shadow);
-    transition: transform .15s ease, box-shadow .15s ease;
-  }
+  .btn { display: inline-flex; align-items: center; gap: 10px; background: var(--primary); color: var(--on-primary);
+    font-weight: 700; font-size: 1.05rem; text-decoration: none; padding: 15px 26px; border-radius: 999px;
+    box-shadow: 0 10px 26px color-mix(in srgb, var(--primary) 35%, transparent); transition: transform .15s ease; }
   .btn:hover { transform: translateY(-2px); }
-  .btn:focus-visible, .link:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
   .btn svg { width: 20px; height: 20px; }
-  .link { color: var(--text); font-weight: 600; text-decoration: none; border-bottom: 2px solid var(--card-line); padding-bottom: 2px; }
-  .fine { color: var(--muted); font-size: .9rem; margin-top: 16px; }
+  .ghost { color: var(--text); font-weight: 600; text-decoration: none; padding: 13px 20px; border-radius: 999px; background: var(--pill); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .chip { font-size: .82rem; color: var(--muted); padding: 5px 12px; border-radius: 999px; border: 1px solid var(--surface-line); background: var(--surface); }
 
-  /* phone demo */
-  .phone {
-    width: min(330px, 100%); margin-left: auto; aspect-ratio: 9 / 17;
-    border-radius: 38px; padding: 14px;
-    background: linear-gradient(160deg, rgba(191,227,250,.25), rgba(191,227,250,.05));
-    box-shadow: var(--shadow);
-  }
-  .screen {
-    height: 100%; border-radius: 28px; overflow: hidden;
-    background: var(--bg); display: flex; flex-direction: column;
-    border: 1px solid var(--card-line);
-  }
-  .topbar { display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px; border-bottom: 1px solid var(--card-line); }
-  .avatar { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, #7fc2ec, #5b5bd6); }
-  .topbar b { font-size: .95rem; display: block; }
-  .topbar small { color: var(--muted); font-size: .75rem; }
-  .chat { flex: 1; padding: 16px 12px; display: flex; flex-direction: column; gap: 10px; justify-content: flex-end; }
-  .bubble {
-    max-width: 82%; padding: 9px 12px 7px; border-radius: 16px; font-size: .88rem;
-    position: relative; word-break: break-all; transition: opacity .35s ease;
-  }
-  .them { background: var(--bubble-them); border: 1px solid var(--card-line); align-self: flex-start; border-bottom-left-radius: 5px; }
-  .me { background: var(--bubble-me); align-self: flex-end; border-bottom-right-radius: 5px; }
-  .bubble .meta { display: flex; justify-content: flex-end; align-items: center; gap: 6px; font-size: .68rem; color: var(--muted); margin-top: 3px; }
-  .bubble.masked .txt { color: var(--mask); font-family: ui-monospace, "Roboto Mono", monospace; font-size: .78rem; }
-  .eye { width: 14px; height: 14px; opacity: .8; }
-  .composer { margin: 0 10px 14px; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--card-line); color: var(--muted); font-size: .82rem; }
-  .demo-note { text-align: right; color: var(--muted); font-size: .82rem; margin-top: 12px; }
+  /* phone: the app's chat screen in the chosen theme */
+  .phone { width: min(340px, 100%); margin-left: auto; border-radius: 40px; padding: 11px;
+    background: #10151a; box-shadow: 0 30px 70px rgba(0,0,0,.28), inset 0 0 0 2px rgba(255,255,255,.06); }
+  .screen { border-radius: 30px; overflow: hidden; display: flex; flex-direction: column; height: 600px; background: var(--chat); }
+  [data-theme="glassy"] .screen { background:
+      radial-gradient(400px 300px at 0% 0%, color-mix(in srgb, var(--primary) 30%, transparent), transparent 70%),
+      radial-gradient(400px 360px at 100% 100%, rgba(0,194,255,.22), transparent 70%), var(--chat); }
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 18px 14px 12px; background: var(--bar);
+    border-bottom: 1px solid var(--surface-line); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .topbar .back { color: var(--text); opacity: .8; font-size: 1.1rem; }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, #f6a27b, #e2667a); flex: none; }
+  .topbar b { font-size: .95rem; display: block; line-height: 1.2; }
+  .topbar small { color: var(--muted); font-size: .74rem; }
+  .online-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--primary); margin-left: 5px; vertical-align: middle; }
+  .chat { flex: 1; padding: 14px 10px; display: flex; flex-direction: column; gap: 8px; justify-content: flex-end;
+    background-image: radial-gradient(color-mix(in srgb, var(--text) 7%, transparent) 1px, transparent 1.4px); background-size: 18px 18px; }
+  .day { align-self: center; font-size: .7rem; color: var(--muted); background: var(--in); padding: 3px 10px; border-radius: 8px; margin-bottom: 4px; }
+  .bubble { max-width: 82%; padding: 6px 9px 4px; border-radius: 10px; font-size: .88rem; line-height: 1.35;
+    box-shadow: 0 1px .5px rgba(0,0,0,.13); transition: opacity .3s ease; }
+  .them { background: var(--in); align-self: flex-start; border-top-left-radius: 3px; }
+  .me { background: var(--out); align-self: flex-end; border-top-right-radius: 3px; color: var(--out-text, var(--text)); }
+  [data-theme="glassy"] .bubble { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  .cipher { font-family: ui-monospace, "Roboto Mono", monospace; font-size: .76rem; color: var(--mask); word-break: break-all; }
+  .me .cipher { color: var(--out-mask, var(--mask)); }
+  .meta { display: flex; justify-content: flex-end; align-items: center; gap: 4px; font-size: .66rem; color: var(--muted); margin-top: 1px; }
+  .me .meta { color: color-mix(in srgb, var(--out-text, var(--text)) 60%, transparent); }
+  .ticks { width: 18px; height: 12px; color: var(--out-tick, var(--tick)); }
+  .eye { width: 13px; height: 13px; }
+  .photo-wrap { overflow: hidden; border-radius: 7px; margin-bottom: 4px; }
+  .photo { width: 190px; height: 118px; background: linear-gradient(135deg, #7fb3d5, #d6a56b 60%, #6b8f5a); filter: blur(7px); transform: scale(1.1); }
+  /* The demo message: both texts share one grid cell, so the bubble keeps one size while it masks and unmasks. */
+  .swap { display: grid; }
+  .swap > * { grid-area: 1 / 1; transition: opacity .3s ease; }
+  .swap .cipher, #demo.masked .swap .plain, #demo .eye-shut, #demo.masked .eye-open { opacity: 0; }
+  #demo.masked .swap .cipher { opacity: 1; }
+  #demo.masked .eye-shut { opacity: 1; }
+  #demo .eyes { display: grid; }
+  #demo .eyes svg { grid-area: 1 / 1; transition: opacity .3s ease; }
+  .composer { display: flex; gap: 8px; align-items: center; padding: 8px 10px 12px; }
+  .composer span { flex: 1; padding: 10px 14px; border-radius: 999px; background: var(--in); color: var(--muted); font-size: .84rem; }
+  .composer i { width: 40px; height: 40px; border-radius: 50%; background: var(--primary); flex: none; display: grid; place-items: center; }
+  .composer i svg { width: 18px; height: 18px; }
+  .demo-note { text-align: center; color: var(--muted); font-size: .82rem; margin: 12px 0 0 auto; width: min(340px, 100%); }
 
   /* ---------- sections ---------- */
-  section { padding: 46px 0; }
-  h2 { font-size: clamp(1.55rem, 3.2vw, 2.1rem); margin: 0 0 10px; letter-spacing: -.3px; }
+  section { padding: 52px 0; }
+  .eyebrow { display: inline-block; font-size: .75rem; font-weight: 700; letter-spacing: .8px; text-transform: uppercase;
+    color: var(--primary); background: var(--pill); padding: 4px 10px; border-radius: 999px; margin-bottom: 12px; }
+  h2 { font-size: clamp(1.6rem, 3.4vw, 2.3rem); margin: 0 0 10px; letter-spacing: -.5px; line-height: 1.15; }
   .sub { color: var(--muted); margin: 0 0 30px; max-width: 46em; }
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  .card {
-    background: var(--card); border: 1px solid var(--card-line); border-radius: 20px;
-    padding: 22px 22px 20px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  }
-  .card .ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: rgba(127,194,236,.16); margin-bottom: 14px; }
-  .card .ic svg { width: 22px; height: 22px; stroke: var(--accent-strong); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .card { background: var(--surface); border: 1px solid var(--surface-line); border-radius: 22px; padding: 22px; }
+  [data-theme="glassy"] .card, [data-theme="glassy"] details, [data-theme="glassy"] .chip,
+  [data-theme="glassy"] .picker, [data-theme="glassy"] ul.more li {
+    backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); }
+  .card .ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--pill); margin-bottom: 14px; }
+  .card .ic svg { width: 22px; height: 22px; stroke: var(--primary); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .card h3 { margin: 0 0 6px; font-size: 1.06rem; }
   .card p { margin: 0; color: var(--muted); font-size: .95rem; }
   .card.big { grid-column: span 2; }
-  .tag { display: inline-block; font-size: .72rem; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+  .tag { display: block; font-size: .72rem; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--primary); margin-bottom: 4px; }
 
-  ul.more { columns: 2; column-gap: 40px; padding: 0; margin: 0; list-style: none; }
-  ul.more li { break-inside: avoid; padding: 9px 0 9px 28px; position: relative; color: var(--muted); }
+  ul.more { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; padding: 0; margin: 0; list-style: none; }
+  ul.more li { padding: 12px 16px 12px 46px; position: relative; color: var(--muted); background: var(--surface);
+    border: 1px solid var(--surface-line); border-radius: 16px; }
   ul.more li b { color: var(--text); font-weight: 600; }
-  ul.more li::before { content: ""; position: absolute; left: 4px; top: 17px; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); opacity: .7; transform: rotate(45deg); }
+  ul.more li::before { content: "✓"; position: absolute; left: 14px; top: 13px; width: 20px; height: 20px; border-radius: 50%;
+    background: var(--primary); color: var(--on-primary); font-size: .72rem; font-weight: 800; display: grid; place-items: center; }
 
-  /* install */
-  .install { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; align-items: start; }
+  .install { display: grid; grid-template-columns: 1.1fr .9fr; gap: 26px; align-items: start; }
   ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; }
-  ol.steps li { counter-increment: s; position: relative; padding: 0 0 22px 54px; }
-  ol.steps li::before {
-    content: counter(s); position: absolute; left: 0; top: -2px; width: 36px; height: 36px; border-radius: 50%;
-    display: grid; place-items: center; font-weight: 700; background: var(--button); color: var(--button-text);
-  }
+  ol.steps li { counter-increment: s; position: relative; padding: 0 0 22px 56px; }
+  ol.steps li:not(:last-child)::after { content: ""; position: absolute; left: 18px; top: 40px; bottom: 4px; width: 2px; background: color-mix(in srgb, var(--primary) 25%, transparent); }
+  ol.steps li::before { content: counter(s); position: absolute; left: 0; top: -2px; width: 38px; height: 38px; border-radius: 50%;
+    display: grid; place-items: center; font-weight: 700; background: var(--primary); color: var(--on-primary); }
   ol.steps li b { display: block; margin-bottom: 2px; }
   ol.steps li span { color: var(--muted); }
+  .need { padding-left: 18px; margin: 8px 0 0; }
   .need li { margin: 6px 0; color: var(--muted); }
   .need li b { color: var(--text); }
-
-  details { background: var(--card); border: 1px solid var(--card-line); border-radius: 16px; padding: 16px 20px; margin-bottom: 12px; }
+  details { background: var(--surface); border: 1px solid var(--surface-line); border-radius: 16px; padding: 15px 18px; margin-top: 12px; }
   summary { cursor: pointer; font-weight: 600; }
   details p { color: var(--muted); margin: 10px 0 2px; }
 
-  footer { padding: 40px 0 60px; color: var(--muted); font-size: .9rem; text-align: center; }
+  .final { text-align: center; padding: 56px 0 30px; }
+  .final .tile.big { margin: 0 auto 18px; }
+  .final .sub { margin-left: auto; margin-right: auto; }
+  footer { padding: 26px 0 50px; color: var(--muted); font-size: .88rem; text-align: center; border-top: 1px solid var(--surface-line); }
 
-  @media (max-width: 860px) {
+  @media (max-width: 880px) {
     .hero-grid, .install { grid-template-columns: 1fr; }
-    .phone { margin: 10px auto 0; }
-    .demo-note { text-align: center; }
+    .phone, .demo-note { margin-left: auto; margin-right: auto; }
     .grid { grid-template-columns: 1fr 1fr; }
-    .card.big { grid-column: span 2; }
   }
-  @media (max-width: 560px) {
-    header.hero { padding-top: 36px; }
-    .grid { grid-template-columns: 1fr; }
+  @media (max-width: 600px) {
+    .hero { padding-top: 30px; }
+    .grid, ul.more { grid-template-columns: 1fr; }
     .card.big { grid-column: auto; }
-    ul.more { columns: 1; }
+    .label-sm { display: none; }
+    .picker { padding-left: 5px; }
+    .screen { height: 540px; }
   }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
-    .btn, .bubble { transition: none; }
+    body, .btn, .bubble, .swap > *, #demo .eyes svg { transition: none; }
   }
 </style>
 </head>
 <body>
 
-<header class="hero">
+<div class="bar">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="FrostApp">
+      <span class="tile"><svg viewBox="8 2 92 106" aria-hidden="true"><use href="#shield"/></svg></span>
+      <b>FrostApp</b>
+    </a>
+    <div class="picker" role="group" aria-label="Page theme">
+      <span class="label-sm">Theme</span>
+      <button class="sw sw-green" data-set-theme="green" aria-label="Green theme" title="Green"><i></i></button>
+      <button class="sw sw-blue" data-set-theme="blue" aria-label="Blue theme" title="Blue"><i></i></button>
+      <button class="sw sw-glassy" data-set-theme="glassy" aria-label="Glassy theme" title="Glassy"><i></i></button>
+      <span class="sep"></span>
+      <button id="mode" aria-label="Switch between light and dark" title="Light / dark">
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<header class="hero" id="top">
   <div class="wrap hero-grid">
     <div>
-      <div class="brand">
-        <div class="tile"><svg viewBox="8 2 92 106" aria-hidden="true"><use href="#shield"/></svg></div>
-        <span>FrostApp</span>
-      </div>
+      <span class="eyebrow">Free private chat app for Android</span>
       <h1>Private chats that stay private, <em>even on screen.</em></h1>
       <p class="lead">Your messages turn into scrambled text a few seconds after you read them, so nobody beside you on the bus or at the office can read along. They leave our server the moment they reach your friend's phone. And the whole app can hide behind a calculator.</p>
       <div class="cta">
@@ -191,24 +267,31 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
           Download for Android
         </a>
-        <a class="link" href="#install">How to install</a>
+        <a class="ghost" href="#install">How to install</a>
       </div>
-      <p class="fine">Free · no ads · Android 13 or newer · about 40 MB · updates arrive inside the app</p>
+      <div class="chips">
+        <span class="chip">Free, no ads</span><span class="chip">Android 13+</span><span class="chip">About 40 MB</span><span class="chip">Updates inside the app</span>
+      </div>
     </div>
 
     <div>
-      <div class="phone" role="img" aria-label="A FrostApp chat: one message is readable, the others show as scrambled text">
+      <div class="phone" role="img" aria-label="A FrostApp chat: the newest message is readable, older ones show as scrambled text and a blurred photo">
         <div class="screen">
           <div class="topbar">
+            <span class="back">←</span>
             <div class="avatar"></div>
-            <div><b>Asha</b><small>online</small></div>
+            <div><b>Asha</b><small>online<span class="online-dot"></span></small></div>
           </div>
           <div class="chat">
-            <div class="bubble them masked"><div class="txt">U2FsdGVkX1+9vQk3aLm0Rz8pWc</div><div class="meta">9:41 <svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18"/><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7a12.6 12.6 0 0 1-3.2 4.3M6.3 6.3C4.2 7.6 2.7 9.7 2 12c1 2.5 5 7 10 7 1.7 0 3.3-.5 4.7-1.3"/></svg></div></div>
-            <div class="bubble me masked"><div class="txt">Q2lwaGVyVGV4dEhlcmU0Ug==</div><div class="meta">9:42 ✓✓ <svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18"/><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7a12.6 12.6 0 0 1-3.2 4.3M6.3 6.3C4.2 7.6 2.7 9.7 2 12c1 2.5 5 7 10 7 1.7 0 3.3-.5 4.7-1.3"/></svg></div></div>
-            <div class="bubble them" id="demo"><div class="txt" id="demo-text">Meet at 6, usual place?</div><div class="meta">9:43 <svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12c1-2.5 5-7 10-7s9 4.5 10 7c-1 2.5-5 7-10 7S3 14.5 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></div></div>
+            <span class="day">Today</span>
+            <div class="bubble them"><div class="cipher">U2FsdGVkX1+9vQk3aLm0Rz8p</div><div class="meta">9:41 <svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#eye-shut"/></svg></div></div>
+            <div class="bubble me"><div class="photo-wrap"><div class="photo"></div></div><div class="cipher">Q2lwaGVyVGV4dEhlcmU=</div><div class="meta">9:42 <svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#eye-shut"/></svg><svg class="ticks" viewBox="0 0 17 11" aria-label="Read"><use href="#read-ticks"/></svg></div></div>
+            <div class="bubble them" id="demo">
+              <div class="swap"><span class="plain">Meet at 6, usual place?</span><span class="cipher" aria-hidden="true">TWVldCBhdCA2LHVzdWFsPw</span></div>
+              <div class="meta">9:43 <span class="eyes"><svg class="eye eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#eye-open"/></svg><svg class="eye eye-shut" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#eye-shut"/></svg></span></div>
+            </div>
           </div>
-          <div class="composer">Message</div>
+          <div class="composer"><span>Message</span><i><svg viewBox="0 0 24 24" fill="none" stroke="var(--on-primary)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></i></div>
         </div>
       </div>
       <p class="demo-note">Messages mask themselves after a few seconds. Tap the eye to read one again.</p>
@@ -219,6 +302,7 @@
 <main>
   <section id="features">
     <div class="wrap">
+      <span class="eyebrow">Why FrostApp</span>
       <h2>Made for chatting in public places</h2>
       <p class="sub">Most chat apps protect your messages on the way. FrostApp also protects them on your own screen, from the people around you.</p>
       <div class="grid">
@@ -270,6 +354,7 @@
 
   <section id="more">
     <div class="wrap">
+      <span class="eyebrow">And the rest</span>
       <h2>Everything else you'd expect</h2>
       <p class="sub">FrostApp is a full chat app, not just a vault.</p>
       <ul class="more">
@@ -281,7 +366,7 @@
         <li><b>Screenshot blocking</b> and disguised notifications</li>
         <li><b>Encrypted backup</b> to your own Google Drive or a file</li>
         <li><b>Two accounts</b> on one phone</li>
-        <li><b>Themes</b>: Green, Blue and Glassy, light or dark, with your own colours</li>
+        <li><b>Themes</b>: Green, Blue and Glassy, light or dark, like this page</li>
         <li><b>Free</b>, with no ads</li>
       </ul>
     </div>
@@ -289,6 +374,7 @@
 
   <section id="install">
     <div class="wrap">
+      <span class="eyebrow">Install</span>
       <h2>How to install</h2>
       <p class="sub">FrostApp isn't on the Play Store, so Android asks you once to allow the install. It takes about a minute.</p>
       <div class="install">
@@ -308,7 +394,6 @@
               <li>An <b>email address</b>, for recovering your account</li>
             </ul>
           </div>
-          <div style="height:16px"></div>
           <details>
             <summary>How do updates work?</summary>
             <p>FrostApp checks for new versions by itself and asks you to install them. You never need to download it again. You can also check under <i>Settings › Updates</i>.</p>
@@ -329,6 +414,18 @@
       </div>
     </div>
   </section>
+
+  <section class="final">
+    <div class="wrap">
+      <div class="tile big"><svg viewBox="8 2 92 106" aria-hidden="true"><use href="#shield"/></svg></div>
+      <h2>Ready when you are</h2>
+      <p class="sub">Download FrostApp, then ask the friend who sent you this link for their connect code, or find them in your contacts.</p>
+      <a class="btn" href="https://github.com/chandu970423/FrostApp-releases/releases/latest/download/FrostApp.apk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+        Download for Android
+      </a>
+    </div>
+  </section>
 </main>
 
 <footer>
@@ -336,31 +433,49 @@
 </footer>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- The app icon (Frost Shield Call); its colours follow the page theme like the app's icon follows the app theme. -->
   <symbol id="shield" viewBox="0 0 108 108">
-    <path d="M54 4L100 20V54C100 82 80 98 54 106C28 98 8 82 8 54V20Z" fill="#FFFFFF"/>
-    <g transform="translate(16.2 16.6) scale(.7)"><path d="M54 22C74 22 88 35 88 52C88 69 74 82 54 82C49 82 44 81 40 79L26 86L29 73C23 67 20 60 20 52C20 35 34 22 54 22Z" fill="#BFE3FA" stroke="#0B4F8A" stroke-width="3.5"/></g>
-    <g transform="translate(41.4 40.4) scale(1.05)"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" fill="#0B4F8A"/></g>
-    <circle cx="28" cy="26" r="2" fill="#7FC2EC"/><circle cx="84" cy="30" r="2.2" fill="#7FC2EC"/>
-    <circle cx="74" cy="88" r="1.8" fill="#7FC2EC"/><circle cx="26" cy="70" r="1.6" fill="#7FC2EC"/>
+    <path d="M54 4L100 20V54C100 82 80 98 54 106C28 98 8 82 8 54V20Z" fill="var(--i-shield)"/>
+    <g transform="translate(16.2 16.6) scale(.7)"><path d="M54 22C74 22 88 35 88 52C88 69 74 82 54 82C49 82 44 81 40 79L26 86L29 73C23 67 20 60 20 52C20 35 34 22 54 22Z" fill="var(--i-bubble)" stroke="var(--i-ink)" stroke-width="3.5"/></g>
+    <g transform="translate(41.4 40.4) scale(1.05)"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" fill="var(--i-ink)"/></g>
+    <circle cx="28" cy="26" r="2" fill="var(--i-dot)"/><circle cx="84" cy="30" r="2.2" fill="var(--i-dot)"/>
+    <circle cx="74" cy="88" r="1.8" fill="var(--i-dot)"/><circle cx="26" cy="70" r="1.6" fill="var(--i-dot)"/>
   </symbol>
+  <!-- Read receipt: two slim checkmarks, the second one overlapping the first -->
+  <symbol id="read-ticks" viewBox="0 0 17 11">
+    <path d="M1.2 5.9 4.3 9 10.4 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M7.4 8.1 8.3 9 14.4 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="eye-open" viewBox="0 0 24 24"><path d="M2 12c1-2.5 5-7 10-7s9 4.5 10 7c-1 2.5-5 7-10 7S3 14.5 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="eye-shut" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7a12.6 12.6 0 0 1-3.2 4.3M6.3 6.3C4.2 7.6 2.7 9.7 2 12c1 2.5 5 7 10 7 1.7 0 3.3-.5 4.7-1.3"/></symbol>
 </svg>
 
 <script>
-  // The demo message masks itself after a few seconds, then shows again, like tapping the eye.
   (function () {
-    var bubble = document.getElementById('demo'), text = document.getElementById('demo-text');
-    if (!bubble || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    var plain = 'Meet at 6, usual place?', cipher = 'TWVldCBhdCA2LCB1c3VhbA==';
-    var masked = false;
-    setInterval(function () {
-      bubble.style.opacity = '0.25';
-      setTimeout(function () {
-        masked = !masked;
-        text.textContent = masked ? cipher : plain;
-        bubble.classList.toggle('masked', masked);
-        bubble.style.opacity = '1';
-      }, 350);
-    }, 3200);
+    var d = document.documentElement;
+    var meta = document.querySelector('meta[name="theme-color"]');
+    function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+    function sync() {
+      document.querySelectorAll('[data-set-theme]').forEach(function (b) {
+        b.setAttribute('aria-pressed', String(b.dataset.setTheme === d.dataset.theme));
+      });
+      var dark = d.dataset.mode === 'dark';
+      document.querySelector('#mode .moon').style.display = dark ? 'none' : 'block';
+      document.querySelector('#mode .sun').style.display = dark ? 'block' : 'none';
+      meta.setAttribute('content', getComputedStyle(d).getPropertyValue('--bg').trim() || '#ffffff');
+    }
+    document.querySelectorAll('[data-set-theme]').forEach(function (b) {
+      b.addEventListener('click', function () { d.dataset.theme = b.dataset.setTheme; save('frost-theme', d.dataset.theme); sync(); });
+    });
+    document.getElementById('mode').addEventListener('click', function () {
+      d.dataset.mode = d.dataset.mode === 'dark' ? 'light' : 'dark'; save('frost-mode', d.dataset.mode); sync();
+    });
+    sync();
+
+    // The demo message masks itself after a few seconds, then shows again (like tapping the eye). Its size never changes.
+    var demo = document.getElementById('demo');
+    if (!demo || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    setInterval(function () { demo.classList.toggle('masked'); }, 3200);
   })();
 </script>
 </body>
