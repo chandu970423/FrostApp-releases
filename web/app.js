@@ -1221,7 +1221,8 @@ function pointAt(e) {
   const x = (e.clientX - r.left - ox) / dw, y = (e.clientY - r.top - oy) / dh;
   if (x < 0 || x > 1 || y < 0 || y > 1) return;
   ctlSend({ pt: [Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000, ptColor()] });
-  breathe(e.clientX, e.clientY, ptColor());
+  // their dot comes back in their shared screen when they draw it over it (a phone): then mine isn't drawn too
+  if (!call.guideEcho) breathe(e.clientX, e.clientY, ptColor());
 }
 const PT_KEY = 'frostapp-web-pointer';
 const PT_COLORS = ['#FF3B30', '#FFCC00', '#34C759', '#0A84FF', '#AF52DE', '#FFFFFF'];
@@ -1230,7 +1231,7 @@ function breathe(px, py, color) {
   const c = /^#[0-9a-f]{6}$/i.test(color || '') ? color : PT_COLORS[0];
   const d = document.createElement('div'); d.className = 'guidedot';
   d.style.left = `${px}px`; d.style.top = `${py}px`;
-  d.style.background = c + '8C'; d.style.boxShadow = `0 0 0 4px ${c}73`;
+  d.style.background = c + '8C'; d.style.boxShadow = `0 0 0 2px ${c}73`;
   if (c.toUpperCase() === '#FFFFFF') d.style.borderColor = '#444';
   (document.fullscreenElement || document.body).appendChild(d); // in full screen only that part shows
   setTimeout(() => d.remove(), 1000);
@@ -1301,7 +1302,7 @@ function attachCtl(dc) {
           });
         }
       }
-      if (o.gd === 'ok') { call.guiding = true; toast('Click on their screen to show them where: they see a dot there'); }
+      if (o.gd === 'ok') { call.guiding = true; call.guideEcho = !!o.echo; toast('Click on their screen to show them where: they see a dot there'); }
       if (o.gd === 'no') toast(`${call.name} didn’t allow pointing`);
       if (o.gd === 'off') { call.guiding = false; call.guidedBy = false; call.askDlg?.remove(); call.askDlg = null; }
       if (Array.isArray(o.pt) && call.guidedBy && call.sharing) pointed(o.pt[0], o.pt[1], o.pt[2]);
