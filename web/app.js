@@ -994,7 +994,7 @@ function callScreen(status) {
   if (!el) {
     el = document.createElement('div'); el.className = 'callscr';
     el.innerHTML = `<video class="remote hidden" autoplay playsinline></video><video class="local hidden" autoplay playsinline muted></video>
-      <div class="who"><div class="avatar"></div><div class="nm"></div><div class="st"></div></div><div class="ctl"></div>`;
+      <div class="who"><div class="avatar"></div><div class="nm"></div><div class="st"></div></div><div class="ptip"></div><div class="ctl"></div>`;
     document.body.appendChild(el);
   }
   const c = call || ring;
@@ -1004,6 +1004,12 @@ function callScreen(status) {
   const ctl = el.querySelector('.ctl');
   if (ring && !call) {
     ctl.innerHTML = `<button class="end" data-a="dec" title="Decline">${iconUse('i-end')}</button><button class="ans" data-a="ans" title="Answer">${iconUse(ring.video ? 'i-video' : 'i-call')}</button>`;
+  } else if (call.guiding && call.theirScreen) {
+    // pointing: every other control (End call too) is hidden so the whole shared screen can be clicked;
+    // the pointer button stops it, with the pointer colours beside it
+    ctl.innerHTML = `<button data-a="guide" class="off" title="Stop pointing">${iconUse('i-point')}</button>
+      <div class="pcolors">${PT_COLORS.map((c) => `<i data-c="${c}" class="${c === ptColor() ? 'on' : ''}" style="background:${c}" title="Pointer colour"></i>`).join('')}</div>`;
+    ctl.querySelectorAll('.pcolors i').forEach((i) => { i.onclick = () => { localStorage.setItem(PT_KEY, i.dataset.c); callScreen(); }; });
   } else {
     const canShare = !!navigator.mediaDevices?.getDisplayMedia && call.pc;
     ctl.innerHTML = `<button data-a="mic" class="${call.micOn ? '' : 'off'}" title="Microphone">${iconUse(call.micOn ? 'i-mic' : 'i-micoff')}</button>
@@ -1014,6 +1020,7 @@ function callScreen(status) {
       <button class="end" data-a="end" title="End call">${iconUse('i-end')}</button>`;
   }
   ctl.querySelectorAll('button').forEach((b) => { b.onclick = () => callAction(b.dataset.a); });
+  el.querySelector('.ptip').textContent = call?.guiding && call?.theirScreen ? `Click to show ${call.name} where to click` : '';
   const theirVideo = call?.theirVideo;
   el.classList.toggle('vid', !!theirVideo);
   el.querySelector('.remote').classList.toggle('hidden', !theirVideo);
@@ -1141,7 +1148,7 @@ async function startShare() {
 }
 async function stopShare() {
   if (!call?.sharing) return;
-  call.sharing = false; call.guidedBy = false;
+  call.sharing = false; call.guidedBy = false; call.askDlg?.remove(); call.askDlg = null;
   call.screenTrack?.stop(); call.screenTrack = null;
   const cam = call.camOn ? call.local?.getVideoTracks()[0] : null;
   await videoSender()?.replaceTrack(cam || null).catch(() => {});
@@ -1160,23 +1167,40 @@ function pointAt(e) {
   const dw = vw * sc, dh = vh * sc, ox = (r.width - dw) / 2, oy = (r.height - dh) / 2;
   const x = (e.clientX - r.left - ox) / dw, y = (e.clientY - r.top - oy) / dh;
   if (x < 0 || x > 1 || y < 0 || y > 1) return;
-  ctlSend({ pt: [Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000] });
-  breathe(e.clientX, e.clientY);
+  ctlSend({ pt: [Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000, ptColor()] });
+  breathe(e.clientX, e.clientY, ptColor());
 }
-function breathe(px, py) {
+const PT_KEY = 'frostapp-web-pointer';
+const PT_COLORS = ['#FF3B30', '#FFCC00', '#34C759', '#0A84FF', '#AF52DE', '#FFFFFF'];
+function ptColor() { const c = localStorage.getItem(PT_KEY); return PT_COLORS.includes(c) ? c : PT_COLORS[0]; }
+function breathe(px, py, color) {
+  const c = /^#[0-9a-f]{6}$/i.test(color || '') ? color : PT_COLORS[0];
   const d = document.createElement('div'); d.className = 'guidedot';
   d.style.left = `${px}px`; d.style.top = `${py}px`;
+  d.style.background = c + '8C'; d.style.boxShadow = `0 0 0 4px ${c}73`;
+  if (c.toUpperCase() === '#FFFFFF') d.style.borderColor = '#444';
   document.body.appendChild(d);
   setTimeout(() => d.remove(), 1000);
 }
 // a point on my shared screen: shown where it falls on my preview (a browser can't draw over other windows)
-function pointed(x, y) {
+function pointed(x, y, color) {
   const lv = document.querySelector('.callscr .local');
   if (!lv || lv.classList.contains('hidden') || !lv.videoWidth) { toast(`${call.name} pointed at your screen`); return; }
   const r = lv.getBoundingClientRect();
   const sc = Math.min(r.width / lv.videoWidth, r.height / lv.videoHeight);
   const dw = lv.videoWidth * sc, dh = lv.videoHeight * sc;
-  breathe(r.left + (r.width - dw) / 2 + x * dw, r.top + (r.height - dh) / 2 + y * dh);
+  breathe(r.left + (r.width - dw) / 2 + x * dw, r.top + (r.height - dh) / 2 + y * dh, color);
+}
+// a question in the middle of the screen (over the call too)
+function ask(text, yes, no, onAnswer) {
+  const d = document.createElement('div'); d.className = 'dlg ask';
+  d.innerHTML = `<div class="card"><div style="font-size:15px;line-height:1.4">${esc(text)}</div>
+    <div class="btns"><button class="no">${esc(no)}</button><button class="yes">${esc(yes)}</button></div></div>`;
+  const done = (v) => { d.remove(); onAnswer(v); };
+  d.querySelector('.no').onclick = () => done(false);
+  d.querySelector('.yes').onclick = () => done(true);
+  document.body.appendChild(d);
+  return d;
 }
 function ctlSend(o) { if (call?.dc?.readyState === 'open') call.dc.send(JSON.stringify(o)); }
 
@@ -1212,13 +1236,22 @@ function attachCtl(dc) {
       if (o.hi === 1) sendCtl(); // their call moved to another device of theirs: it needs my state
       // pointing at a shared screen
       if (o.gd === 'ask') {
-        if (call.sharing && confirm(`${call.name} wants to point at your shared screen to show you where to click. Allow?`)) { call.guidedBy = true; ctlSend({ gd: 'ok' }); }
-        else ctlSend({ gd: 'no' });
+        if (!call.sharing) ctlSend({ gd: 'no' });
+        else {
+          const c0 = call;
+          c0.askDlg?.remove();
+          c0.askDlg = ask(`${c0.name} wants to point at your shared screen to show you where to click. Allow?`, 'Allow', 'Don’t allow', (ok) => {
+            c0.askDlg = null;
+            if (call !== c0) return;
+            if (ok && call.sharing) { call.guidedBy = true; ctlSend({ gd: 'ok' }); } else ctlSend({ gd: 'no' });
+            callScreen();
+          });
+        }
       }
       if (o.gd === 'ok') { call.guiding = true; toast('Click on their screen to show them where: they see a dot there'); }
       if (o.gd === 'no') toast(`${call.name} didn’t allow pointing`);
-      if (o.gd === 'off') { call.guiding = false; call.guidedBy = false; }
-      if (Array.isArray(o.pt) && call.guidedBy && call.sharing) pointed(o.pt[0], o.pt[1]);
+      if (o.gd === 'off') { call.guiding = false; call.guidedBy = false; call.askDlg?.remove(); call.askDlg = null; }
+      if (Array.isArray(o.pt) && call.guidedBy && call.sharing) pointed(o.pt[0], o.pt[1], o.pt[2]);
       callScreen();
     } catch {}
   };
@@ -1450,6 +1483,7 @@ function tickCall() {
 }
 function teardown() {
   if (!call) return;
+  call.askDlg?.remove();
   call.screenTrack?.stop();
   clearTimeout(call.watch); clearTimeout(call.lost); clearInterval(call.tick);
   try { call.pc?.close(); } catch {}
