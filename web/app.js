@@ -1189,6 +1189,8 @@ async function startShare() {
   try { st = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false }); } catch { return; }
   if (!call?.pc) { st.getTracks().forEach((t) => t.stop()); return; }
   const t = st.getVideoTracks()[0];
+  // a shared screen stays sharp (text readable) and drops frames when the network is short
+  try { t.contentHint = 'detail'; } catch {}
   const tr = call.pc.getTransceivers().find((x) => x.receiver.track?.kind === 'video');
   if (!tr) { st.getTracks().forEach((x) => x.stop()); toast('Couldn’t share your screen'); return; }
   tr.direction = 'sendrecv';
@@ -1468,7 +1470,7 @@ async function callSignal(m) {
       if (pc.remoteDescription && pc.signalingState !== 'have-local-offer') pc.addIceCandidate(c).catch(() => {}); else call.pending.push(c);
       break;
     }
-    case 'restart': if (call.outgoing && !call.connected && m.gen > call.gen) freshAttempt(); break;
+    case 'restart': if (call.outgoing && m.gen > call.gen) freshAttempt(true); break;
     case 'reoffer':
       if (!call.outgoing && m.gen > call.gen) {
         call.gen = m.gen;
@@ -1494,8 +1496,9 @@ async function callSignal(m) {
   }
 }
 // only the calling side makes a fresh attempt; the answering side asks for one
-async function freshAttempt() {
-  if (!call || call.connected) return;
+// (while connected only to bring back a dropped connection, or when the other side asks: force)
+async function freshAttempt(force) {
+  if (!call || (call.connected && !call.lostAt && !force)) return;
   if (!call.outgoing) { send({ k: 'csig', id: call.id, t: 'restart', gen: call.gen + 1 }); return; }
   if (Date.now() - (call.restartAt || 0) < 1000) return;
   call.restartAt = Date.now();
@@ -1527,18 +1530,21 @@ function onLink(state) {
   if (state === 'connected') {
     if (!call.connected) { call.connected = true; call.connectedAt = call.connectedAt || Date.now(); send({ k: 'cstate', id: call.id, s: 'connected' }); infoToPhone(); }
     call.moving = 0;
-    clearTimeout(call.lost);
+    call.lostAt = 0; (call.lost || []).forEach(clearTimeout); call.lost = [];
     callScreen('');
     tickCall();
-  } else if (state === 'disconnected' && call.connected && !call.moving) {
+  } else if (state === 'failed' && call.moving) {
+    send({ k: 'cstate', id: call.id, s: 'failed' });
+  } else if ((state === 'disconnected' || state === 'failed') && call.connected && !call.moving) {
+    // a connected call that drops: fresh attempts (a new path); it ends only when none got through in time
+    if (call.lostAt) return;
     callScreen('Reconnecting…');
-    const c0 = call;
-    call.lost = setTimeout(() => { if (call === c0 && c0.pc.connectionState !== 'connected') { send({ k: 'cend', id: c0.id }); teardown(); closeCallScreen('Call ended'); } }, 15000);
-  } else if (state === 'failed') {
-    if (call.moving) { send({ k: 'cstate', id: call.id, s: 'failed' }); return; }
-    if (call.connected) { send({ k: 'cend', id: call.id }); teardown(); closeCallScreen('Call ended'); }
-    else if (call.retries < 3) { call.retries++; freshAttempt(); watchAttempt(10000); }
-  }
+    const c0 = call, at = Date.now();
+    c0.lostAt = at;
+    const still = () => call === c0 && c0.lostAt === at;
+    c0.lost = [2000, 8000, 14000].map((ms) => setTimeout(() => { if (still()) freshAttempt(); }, ms));
+    c0.lost.push(setTimeout(() => { if (still()) { send({ k: 'cend', id: c0.id }); teardown(); closeCallScreen('Call ended'); } }, 20000));
+  } else if (state === 'failed' && !call.connected && call.retries < 3) { call.retries++; freshAttempt(); watchAttempt(10000); }
 }
 let beepCtx = null;
 function holdBeep() {
@@ -1580,7 +1586,7 @@ function teardown() {
   call.askDlg?.remove();
   closePointerPip();
   call.screenTrack?.stop();
-  clearTimeout(call.watch); clearTimeout(call.lost); clearInterval(call.tick);
+  clearTimeout(call.watch); (call.lost || []).forEach(clearTimeout); clearInterval(call.tick);
   try { call.pc?.close(); } catch {}
   call.local?.getTracks().forEach((t) => t.stop());
   call = null;
