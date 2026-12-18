@@ -299,6 +299,29 @@ function applyDoodle() {
 }
 applyDoodle();
 $('devbtn').onclick = () => devicesDialog();
+// Invite a friend (as the phone's): the Android download page, shared from this computer
+const INVITE_URL = 'https://chandu970423.github.io/FrostApp-releases/';
+const INVITE_TEXT = "I'm using FrostApp for private chats: messages scramble themselves on screen and leave the server once they're delivered. Get it for Android here: " + INVITE_URL;
+async function copyText(t, what) {
+  try { await navigator.clipboard.writeText(t); toast(`${what} copied`); } catch { toast('Couldn’t copy: select it and copy it yourself'); }
+}
+$('invitebtn').onclick = () => {
+  const d = document.createElement('div'); d.className = 'dlg';
+  d.innerHTML = `<div class="card"><h3>Invite a friend</h3>
+    <div style="font-size:14px;color:var(--muted)">Share FrostApp’s download page for Android: it has the download button and the install steps.</div>
+    <input class="link" readonly value="${esc(INVITE_URL)}">
+    <div class="btns">${navigator.share ? '<button data-a="share">Share…</button>' : ''}<button data-a="msg">Copy message</button><button data-a="link">Copy link</button><button data-a="close">Close</button></div></div>`;
+  const inp = d.querySelector('input'); inp.onclick = () => inp.select();
+  d.querySelector('.btns').onclick = async (e) => {
+    const a = e.target.closest('button')?.dataset.a;
+    if (a === 'share') { try { await navigator.share({ title: 'FrostApp', text: INVITE_TEXT }); d.remove(); } catch {} }
+    else if (a === 'msg') copyText(INVITE_TEXT, 'Message');
+    else if (a === 'link') copyText(INVITE_URL, 'Link');
+    else if (a === 'close') d.remove();
+  };
+  d.onclick = (e) => { if (e.target === d) d.remove(); };
+  document.body.appendChild(d);
+};
 $('themebtn').onclick = () => {
   if (!themeData) return;
   const pick = myTheme();

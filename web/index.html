@@ -58,6 +58,7 @@
   .callscr .pcolors i.on { border: 3px solid #fff; }
   .dlg.ask { z-index: 95; }
   .dlg .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .dlg input.link { width: 100%; box-sizing: border-box; margin: 12px 0 4px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel, var(--bg)); color: var(--text); font: inherit; font-size: 13px; }
   .dlg .btns button { border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
   .callscr.guided video.local { width: 46vw; max-width: 46vw; }
   .dlg select { width: 100%; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
@@ -342,6 +343,7 @@
         <div id="endinfo" class="hidden" style="padding:8px 18px 10px;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line)"></div>
         <button id="themebtn">Theme…</button>
         <button id="devbtn">Call devices…</button>
+        <button id="invitebtn">Invite a friend…</button>
         <button id="notifbtn">Turn on desktop notifications</button>
         <button id="logoutbtn">Log out</button>
       </div>
