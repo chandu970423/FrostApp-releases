@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FrostApp · private chats that stay private, even on screen</title>
+<meta name="description" content="FrostApp is a free private chat app for Android. Messages turn into scrambled text on screen, leave the server as soon as they're delivered, and the app can hide behind a calculator, notes or weather icon.">
+<meta property="og:title" content="FrostApp · private chats, even on screen">
+<meta property="og:description" content="Free private chat app for Android: on-screen masking, messages that leave the server once delivered, app lock, disguise icons, view once, offline chats and calls.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0b1a2b">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #07131f;
+    --bg2: #0c2136;
+    --card: rgba(255,255,255,.055);
+    --card-line: rgba(191,227,250,.14);
+    --text: #e9f4fc;
+    --muted: #a7bfd2;
+    --accent: #7fc2ec;
+    --accent-strong: #bfe3fa;
+    --button: #bfe3fa;
+    --button-text: #08243d;
+    --mask: #8fb7d4;
+    --bubble-me: #134a73;
+    --bubble-them: #10263b;
+    --shadow: 0 18px 50px rgba(0,0,0,.35);
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f2f8fd;
+      --bg2: #dcecf8;
+      --card: rgba(255,255,255,.78);
+      --card-line: rgba(11,79,138,.12);
+      --text: #0b2236;
+      --muted: #4a6478;
+      --accent: #0b4f8a;
+      --accent-strong: #0b4f8a;
+      --button: #0b4f8a;
+      --button-text: #ffffff;
+      --mask: #5d7f99;
+      --bubble-me: #cde6f8;
+      --bubble-them: #ffffff;
+      --shadow: 0 18px 50px rgba(11,79,138,.14);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(1200px 600px at 85% -10%, rgba(127,194,236,.18), transparent 60%),
+      radial-gradient(900px 500px at -10% 30%, rgba(91,91,214,.12), transparent 60%),
+      linear-gradient(180deg, var(--bg), var(--bg2));
+    background-attachment: fixed;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 22px; }
+
+  /* ---------- hero ---------- */
+  header.hero { padding: 64px 0 40px; }
+  .hero-grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; }
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+  .brand .tile { width: 58px; height: 58px; border-radius: 16px; display: grid; place-items: center;
+    background: linear-gradient(135deg, #d3eafa, #9bcbee); box-shadow: 0 8px 22px rgba(11,79,138,.28); }
+  .brand svg { width: 46px; height: 46px; }
+  .brand span { font-weight: 700; font-size: 1.35rem; letter-spacing: .2px; }
+  h1 { font-size: clamp(2.1rem, 5vw, 3.3rem); line-height: 1.1; margin: 0 0 18px; letter-spacing: -.5px; }
+  h1 em { font-style: normal; color: var(--accent-strong); }
+  .lead { font-size: 1.13rem; color: var(--muted); margin: 0 0 30px; max-width: 34em; }
+  .cta { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    background: var(--button); color: var(--button-text);
+    font-weight: 700; font-size: 1.05rem; text-decoration: none;
+    padding: 15px 26px; border-radius: 999px; box-shadow: var(--shadow);
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn:focus-visible, .link:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .btn svg { width: 20px; height: 20px; }
+  .link { color: var(--text); font-weight: 600; text-decoration: none; border-bottom: 2px solid var(--card-line); padding-bottom: 2px; }
+  .fine { color: var(--muted); font-size: .9rem; margin-top: 16px; }
+
+  /* phone demo */
+  .phone {
+    width: min(330px, 100%); margin-left: auto; aspect-ratio: 9 / 17;
+    border-radius: 38px; padding: 14px;
+    background: linear-gradient(160deg, rgba(191,227,250,.25), rgba(191,227,250,.05));
+    box-shadow: var(--shadow);
+  }
+  .screen {
+    height: 100%; border-radius: 28px; overflow: hidden;
+    background: var(--bg); display: flex; flex-direction: column;
+    border: 1px solid var(--card-line);
+  }
+  .topbar { display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px; border-bottom: 1px solid var(--card-line); }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, #7fc2ec, #5b5bd6); }
+  .topbar b { font-size: .95rem; display: block; }
+  .topbar small { color: var(--muted); font-size: .75rem; }
+  .chat { flex: 1; padding: 16px 12px; display: flex; flex-direction: column; gap: 10px; justify-content: flex-end; }
+  .bubble {
+    max-width: 82%; padding: 9px 12px 7px; border-radius: 16px; font-size: .88rem;
+    position: relative; word-break: break-all; transition: opacity .35s ease;
+  }
+  .them { background: var(--bubble-them); border: 1px solid var(--card-line); align-self: flex-start; border-bottom-left-radius: 5px; }
+  .me { background: var(--bubble-me); align-self: flex-end; border-bottom-right-radius: 5px; }
+  .bubble .meta { display: flex; justify-content: flex-end; align-items: center; gap: 6px; font-size: .68rem; color: var(--muted); margin-top: 3px; }
+  .bubble.masked .txt { color: var(--mask); font-family: ui-monospace, "Roboto Mono", monospace; font-size: .78rem; }
+  .eye { width: 14px; height: 14px; opacity: .8; }
+  .composer { margin: 0 10px 14px; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--card-line); color: var(--muted); font-size: .82rem; }
+  .demo-note { text-align: right; color: var(--muted); font-size: .82rem; margin-top: 12px; }
+
+  /* ---------- sections ---------- */
+  section { padding: 46px 0; }
+  h2 { font-size: clamp(1.55rem, 3.2vw, 2.1rem); margin: 0 0 10px; letter-spacing: -.3px; }
+  .sub { color: var(--muted); margin: 0 0 30px; max-width: 46em; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card {
+    background: var(--card); border: 1px solid var(--card-line); border-radius: 20px;
+    padding: 22px 22px 20px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  .card .ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: rgba(127,194,236,.16); margin-bottom: 14px; }
+  .card .ic svg { width: 22px; height: 22px; stroke: var(--accent-strong); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .card p { margin: 0; color: var(--muted); font-size: .95rem; }
+  .card.big { grid-column: span 2; }
+  .tag { display: inline-block; font-size: .72rem; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+
+  ul.more { columns: 2; column-gap: 40px; padding: 0; margin: 0; list-style: none; }
+  ul.more li { break-inside: avoid; padding: 9px 0 9px 28px; position: relative; color: var(--muted); }
+  ul.more li b { color: var(--text); font-weight: 600; }
+  ul.more li::before { content: ""; position: absolute; left: 4px; top: 17px; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); opacity: .7; transform: rotate(45deg); }
+
+  /* install */
+  .install { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; align-items: start; }
+  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; }
+  ol.steps li { counter-increment: s; position: relative; padding: 0 0 22px 54px; }
+  ol.steps li::before {
+    content: counter(s); position: absolute; left: 0; top: -2px; width: 36px; height: 36px; border-radius: 50%;
+    display: grid; place-items: center; font-weight: 700; background: var(--button); color: var(--button-text);
+  }
+  ol.steps li b { display: block; margin-bottom: 2px; }
+  ol.steps li span { color: var(--muted); }
+  .need li { margin: 6px 0; color: var(--muted); }
+  .need li b { color: var(--text); }
+
+  details { background: var(--card); border: 1px solid var(--card-line); border-radius: 16px; padding: 16px 20px; margin-bottom: 12px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details p { color: var(--muted); margin: 10px 0 2px; }
+
+  footer { padding: 40px 0 60px; color: var(--muted); font-size: .9rem; text-align: center; }
+
+  @media (max-width: 860px) {
+    .hero-grid, .install { grid-template-columns: 1fr; }
+    .phone { margin: 10px auto 0; }
+    .demo-note { text-align: center; }
+    .grid { grid-template-columns: 1fr 1fr; }
+    .card.big { grid-column: span 2; }
+  }
+  @media (max-width: 560px) {
+    header.hero { padding-top: 36px; }
+    .grid { grid-template-columns: 1fr; }
+    .card.big { grid-column: auto; }
+    ul.more { columns: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .btn, .bubble { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <div class="brand">
+        <div class="tile"><svg viewBox="8 2 92 106" aria-hidden="true"><use href="#shield"/></svg></div>
+        <span>FrostApp</span>
+      </div>
+      <h1>Private chats that stay private, <em>even on screen.</em></h1>
+      <p class="lead">Your messages turn into scrambled text a few seconds after you read them, so nobody beside you on the bus or at the office can read along. They leave our server the moment they reach your friend's phone. And the whole app can hide behind a calculator.</p>
+      <div class="cta">
+        <a class="btn" href="https://github.com/chandu970423/FrostApp-releases/releases/latest/download/FrostApp.apk">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+          Download for Android
+        </a>
+        <a class="link" href="#install">How to install</a>
+      </div>
+      <p class="fine">Free · no ads · Android 13 or newer · about 40 MB · updates arrive inside the app</p>
+    </div>
+
+    <div>
+      <div class="phone" role="img" aria-label="A FrostApp chat: one message is readable, the others show as scrambled text">
+        <div class="screen">
+          <div class="topbar">
+            <div class="avatar"></div>
+            <div><b>Asha</b><small>online</small></div>
+          </div>
+          <div class="chat">
+            <div class="bubble them masked"><div class="txt">U2FsdGVkX1+9vQk3aLm0Rz8pWc</div><div class="meta">9:41 <svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18"/><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7a12.6 12.6 0 0 1-3.2 4.3M6.3 6.3C4.2 7.6 2.7 9.7 2 12c1 2.5 5 7 10 7 1.7 0 3.3-.5 4.7-1.3"/></svg></div></div>
+            <div class="bubble me masked"><div class="txt">Q2lwaGVyVGV4dEhlcmU0Ug==</div><div class="meta">9:42 ✓✓ <svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l18 18"/><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7a12.6 12.6 0 0 1-3.2 4.3M6.3 6.3C4.2 7.6 2.7 9.7 2 12c1 2.5 5 7 10 7 1.7 0 3.3-.5 4.7-1.3"/></svg></div></div>
+            <div class="bubble them" id="demo"><div class="txt" id="demo-text">Meet at 6, usual place?</div><div class="meta">9:43 <svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12c1-2.5 5-7 10-7s9 4.5 10 7c-1 2.5-5 7-10 7S3 14.5 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></div></div>
+          </div>
+          <div class="composer">Message</div>
+        </div>
+      </div>
+      <p class="demo-note">Messages mask themselves after a few seconds. Tap the eye to read one again.</p>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section id="features">
+    <div class="wrap">
+      <h2>Made for chatting in public places</h2>
+      <p class="sub">Most chat apps protect your messages on the way. FrostApp also protects them on your own screen, from the people around you.</p>
+      <div class="grid">
+        <div class="card big">
+          <div class="ic"><svg viewBox="0 0 24 24"><path d="M2 12c1-2.5 5-7 10-7s9 4.5 10 7c-1 2.5-5 7-10 7S3 14.5 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></div>
+          <span class="tag">Masking</span>
+          <h3>Read it, then it scrambles itself</h3>
+          <p>Each message stays readable just long enough to read it (longer ones stay longer), then turns into encrypted text on the screen. Photos, files and locations blur. Chat-list previews are always masked, and notifications can be too. Tap the eye on any message to see it again. Ideal on the metro, in the office or anywhere someone might glance at your phone.</p>
+        </div>
+        <div class="card">
+          <div class="ic"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h6"/><path d="m16 15 5 5m0-5-5 5"/></svg></div>
+          <span class="tag">No message archive</span>
+          <h3>Gone from the server once delivered</h3>
+          <p>A message waits on the server only until your friend's phone receives it, then it's deleted. Your history lives on your phones and in your own encrypted backup, not on a server.</p>
+        </div>
+        <div class="card">
+          <div class="ic"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h.01M12 11h.01M15 11h.01M9 14h.01M12 14h.01M15 14h.01M9 17h6"/></svg></div>
+          <span class="tag">Disguise</span>
+          <h3>Looks like a calculator</h3>
+          <p>Swap the app's icon for a working calculator, notes or weather app. Only your PIN, typed in the right place, opens FrostApp. Recent apps never show its real name.</p>
+        </div>
+        <div class="card">
+          <div class="ic"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+          <span class="tag">Locks</span>
+          <h3>PINs, fingerprint, hidden chats</h3>
+          <p>Lock the app, lock single chats, or hide chats from the list entirely. A second PIN can open a harmless-looking version of the app, and another can wipe it.</p>
+        </div>
+        <div class="card">
+          <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+          <span class="tag">Vanishing</span>
+          <h3>View once, self-destruct, disappearing</h3>
+          <p>Send photos and videos that can be opened 1 to 3 times, with screenshots blocked. Set messages to delete themselves a while after they're read.</p>
+        </div>
+        <div class="card">
+          <div class="ic"><svg viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".8"/><path d="M3 3l18 18"/></svg></div>
+          <span class="tag">Offline</span>
+          <h3>Works with no internet</h3>
+          <p>When you're close together, chat, call and send files of any size phone to phone over Bluetooth and Wi-Fi, without any network at all.</p>
+        </div>
+        <div class="card">
+          <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 9h8M8 13h5"/></svg></div>
+          <span class="tag">Temporary chats</span>
+          <h3>Chat without giving your number</h3>
+          <p>Share a short code instead of your phone number. The chat ends by itself after a few days, and your name stays hidden unless you choose to share it.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="more">
+    <div class="wrap">
+      <h2>Everything else you'd expect</h2>
+      <p class="sub">FrostApp is a full chat app, not just a vault.</p>
+      <ul class="more">
+        <li><b>Voice and video calls</b>, with background blur or scenes, and screen sharing</li>
+        <li><b>Photos, videos, files, voice notes</b>, albums, stickers and live location</li>
+        <li><b>Reply, react, edit, forward, star</b> and delete for everyone</li>
+        <li><b>Stories</b> with their own privacy and a close friends list</li>
+        <li><b>Private and shared notes</b> in every chat</li>
+        <li><b>Screenshot blocking</b> and disguised notifications</li>
+        <li><b>Encrypted backup</b> to your own Google Drive or a file</li>
+        <li><b>Two accounts</b> on one phone</li>
+        <li><b>Themes</b>: Green, Blue and Glassy, light or dark, with your own colours</li>
+        <li><b>Free</b>, with no ads</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>How to install</h2>
+      <p class="sub">FrostApp isn't on the Play Store, so Android asks you once to allow the install. It takes about a minute.</p>
+      <div class="install">
+        <ol class="steps">
+          <li><b>Download</b><span>Tap <a href="https://github.com/chandu970423/FrostApp-releases/releases/latest/download/FrostApp.apk">Download for Android</a>. If you opened this page from WhatsApp or another app, the file still downloads to your phone.</span></li>
+          <li><b>Open the file</b><span>Tap the download notification, or open <i>Files › Downloads</i> and tap <i>FrostApp.apk</i>.</span></li>
+          <li><b>Allow installs from this app</b><span>Android says it can't install apps from here. Tap <i>Settings</i>, switch on <i>Allow from this source</i>, then go back.</span></li>
+          <li><b>Install</b><span>Tap <i>Install</i>. If Google Play Protect says it doesn't recognise the app, tap <i>More details › Install anyway</i>. You can let it scan the app first.</span></li>
+          <li><b>Sign up</b><span>Open FrostApp and sign up with the phone number of the SIM in this phone, an email and a password. Write down the recovery code it shows you.</span></li>
+        </ol>
+        <div>
+          <div class="card">
+            <h3>You'll need</h3>
+            <ul class="need">
+              <li><b>Android 13</b> or newer, on a 64-bit phone (most phones from the last few years)</li>
+              <li>An <b>Indian (+91) mobile number</b>, with its SIM in the phone</li>
+              <li>An <b>email address</b>, for recovering your account</li>
+            </ul>
+          </div>
+          <div style="height:16px"></div>
+          <details>
+            <summary>How do updates work?</summary>
+            <p>FrostApp checks for new versions by itself and asks you to install them. You never need to download it again. You can also check under <i>Settings › Updates</i>.</p>
+          </details>
+          <details>
+            <summary>Is it safe to allow "unknown sources"?</summary>
+            <p>The switch only lets the one app you used (your browser, WhatsApp...) install apps. You can switch it off again right after installing FrostApp. Updates come through FrostApp itself.</p>
+          </details>
+          <details>
+            <summary>Where are my messages kept?</summary>
+            <p>On your phone and your friend's phone. The server only holds a message until it's delivered, then deletes it. To move to a new phone, use the encrypted backup in <i>Settings › Backup</i>.</p>
+          </details>
+          <details>
+            <summary>Does it cost anything?</summary>
+            <p>No. FrostApp is free and has no ads.</p>
+          </details>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">FrostApp · a private chat app for Android</div>
+</footer>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="shield" viewBox="0 0 108 108">
+    <path d="M54 4L100 20V54C100 82 80 98 54 106C28 98 8 82 8 54V20Z" fill="#FFFFFF"/>
+    <g transform="translate(16.2 16.6) scale(.7)"><path d="M54 22C74 22 88 35 88 52C88 69 74 82 54 82C49 82 44 81 40 79L26 86L29 73C23 67 20 60 20 52C20 35 34 22 54 22Z" fill="#BFE3FA" stroke="#0B4F8A" stroke-width="3.5"/></g>
+    <g transform="translate(41.4 40.4) scale(1.05)"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" fill="#0B4F8A"/></g>
+    <circle cx="28" cy="26" r="2" fill="#7FC2EC"/><circle cx="84" cy="30" r="2.2" fill="#7FC2EC"/>
+    <circle cx="74" cy="88" r="1.8" fill="#7FC2EC"/><circle cx="26" cy="70" r="1.6" fill="#7FC2EC"/>
+  </symbol>
+</svg>
+
+<script>
+  // The demo message masks itself after a few seconds, then shows again, like tapping the eye.
+  (function () {
+    var bubble = document.getElementById('demo'), text = document.getElementById('demo-text');
+    if (!bubble || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var plain = 'Meet at 6, usual place?', cipher = 'TWVldCBhdCA2LCB1c3VhbA==';
+    var masked = false;
+    setInterval(function () {
+      bubble.style.opacity = '0.25';
+      setTimeout(function () {
+        masked = !masked;
+        text.textContent = masked ? cipher : plain;
+        bubble.classList.toggle('masked', masked);
+        bubble.style.opacity = '1';
+      }, 350);
+    }, 3200);
+  })();
+</script>
+</body>
+</html>
