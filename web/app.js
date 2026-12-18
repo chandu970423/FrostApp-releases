@@ -1202,6 +1202,7 @@ async function startShare() {
 async function stopShare() {
   if (!call?.sharing) return;
   call.sharing = false; call.guidedBy = false; call.askDlg?.remove(); call.askDlg = null;
+  closePointerPip();
   call.screenTrack?.stop(); call.screenTrack = null;
   const cam = call.camOn ? call.local?.getVideoTracks()[0] : null;
   await videoSender()?.replaceTrack(cam || null).catch(() => {});
@@ -1227,23 +1228,62 @@ function pointAt(e) {
 const PT_KEY = 'frostapp-web-pointer';
 const PT_COLORS = ['#FF3B30', '#FFCC00', '#34C759', '#0A84FF', '#AF52DE', '#FFFFFF'];
 function ptColor() { const c = localStorage.getItem(PT_KEY); return PT_COLORS.includes(c) ? c : PT_COLORS[0]; }
-function breathe(px, py, color) {
+function breathe(px, py, color, doc = document) {
   const c = /^#[0-9a-f]{6}$/i.test(color || '') ? color : PT_COLORS[0];
-  const d = document.createElement('div'); d.className = 'guidedot';
+  const d = doc.createElement('div'); d.className = 'guidedot';
   d.style.left = `${px}px`; d.style.top = `${py}px`;
   d.style.background = c + '8C'; d.style.boxShadow = `0 0 0 2px ${c}73`;
   if (c.toUpperCase() === '#FFFFFF') d.style.borderColor = '#444';
-  (document.fullscreenElement || document.body).appendChild(d); // in full screen only that part shows
+  (doc.fullscreenElement || doc.body).appendChild(d); // in full screen only that part shows
   setTimeout(() => d.remove(), 1000);
 }
-// a point on my shared screen: shown where it falls on my preview (a browser can't draw over other windows)
+// A browser can't draw over other windows, so while they point at my shared screen a small always-on-top window
+// (Document Picture-in-Picture: Chrome, Edge) shows my shared screen with their dots, over whatever app I'm in.
+// Opened from the Allow click (it needs one); closed when pointing or sharing stops.
+const PIP_CSS = `body{margin:0;background:#000;overflow:hidden}video{position:fixed;inset:0;width:100%;height:100%;object-fit:contain}
+  .guidedot{position:fixed;width:17px;height:17px;margin:-8.5px 0 0 -8.5px;border-radius:50%;border:1.5px solid #fff;pointer-events:none;
+  animation:breathe .5s ease-in-out infinite alternate}@keyframes breathe{from{transform:scale(.75);opacity:.65}to{transform:scale(1.25);opacity:1}}
+  .tip{position:fixed;left:0;right:0;top:0;padding:4px 8px;font:12px system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.55);text-align:center}`;
+async function openPointerPip() {
+  if (!window.documentPictureInPicture || !call?.screenTrack || call.ptPip) return;
+  const c0 = call;
+  try {
+    const st = c0.screenTrack.getSettings?.() || {};
+    const ar = st.width && st.height ? st.width / st.height : 16 / 9;
+    const w = ar >= 1 ? 440 : 260;
+    const pip = await documentPictureInPicture.requestWindow({ width: w, height: Math.round(w / ar) });
+    if (call !== c0 || !c0.guidedBy || !c0.screenTrack) { pip.close(); return; }
+    c0.ptPip = pip;
+    const d = pip.document;
+    d.title = 'FrostApp pointer';
+    const css = d.createElement('style'); css.textContent = PIP_CSS; d.head.appendChild(css);
+    const v = d.createElement('video'); v.autoplay = true; v.muted = true; v.playsInline = true;
+    v.srcObject = new MediaStream([c0.screenTrack]);
+    d.body.appendChild(v);
+    const tip = d.createElement('div'); tip.className = 'tip'; tip.textContent = `${c0.name} points here`; d.body.appendChild(tip);
+    setTimeout(() => tip.remove(), 4000);
+    pip.addEventListener('pagehide', () => { if (c0.ptPip === pip) c0.ptPip = null; });
+  } catch {}
+}
+function closePointerPip() {
+  const p = call?.ptPip;
+  if (call) call.ptPip = null;
+  try { p?.close(); } catch {}
+}
+// a dot at (x, y) (0..1 of the picture) on a video, in that video's own window
+function dotOn(v, x, y, color) {
+  const r = v.getBoundingClientRect();
+  const sc = Math.min(r.width / v.videoWidth, r.height / v.videoHeight);
+  const dw = v.videoWidth * sc, dh = v.videoHeight * sc;
+  breathe(r.left + (r.width - dw) / 2 + x * dw, r.top + (r.height - dh) / 2 + y * dh, color, v.ownerDocument);
+}
+// a point on my shared screen: shown where it falls on my preview and in the pointer window
 function pointed(x, y, color) {
+  const pv = call?.ptPip?.document.querySelector('video');
+  if (pv?.videoWidth) dotOn(pv, x, y, color);
   const lv = document.querySelector('.callscr .local');
-  if (!lv || lv.classList.contains('hidden') || !lv.videoWidth) { toast(`${call.name} pointed at your screen`); return; }
-  const r = lv.getBoundingClientRect();
-  const sc = Math.min(r.width / lv.videoWidth, r.height / lv.videoHeight);
-  const dw = lv.videoWidth * sc, dh = lv.videoHeight * sc;
-  breathe(r.left + (r.width - dw) / 2 + x * dw, r.top + (r.height - dh) / 2 + y * dh, color);
+  if (!lv || lv.classList.contains('hidden') || !lv.videoWidth) { if (!pv?.videoWidth) toast(`${call.name} pointed at your screen`); return; }
+  dotOn(lv, x, y, color);
 }
 // a question in the middle of the screen (over the call too)
 function ask(text, yes, no, onAnswer) {
@@ -1297,14 +1337,14 @@ function attachCtl(dc) {
           c0.askDlg = ask(`${c0.name} wants to point at your shared screen to show you where to click. Allow?`, 'Allow', 'Don’t allow', (ok) => {
             c0.askDlg = null;
             if (call !== c0) return;
-            if (ok && call.sharing) { call.guidedBy = true; ctlSend({ gd: 'ok' }); } else ctlSend({ gd: 'no' });
+            if (ok && call.sharing) { call.guidedBy = true; ctlSend({ gd: 'ok' }); openPointerPip(); } else ctlSend({ gd: 'no' });
             callScreen();
           });
         }
       }
       if (o.gd === 'ok') { call.guiding = true; call.guideEcho = !!o.echo; toast('Click on their screen to show them where: they see a dot there'); }
       if (o.gd === 'no') toast(`${call.name} didn’t allow pointing`);
-      if (o.gd === 'off') { call.guiding = false; call.guidedBy = false; call.askDlg?.remove(); call.askDlg = null; }
+      if (o.gd === 'off') { call.guiding = false; call.guidedBy = false; call.askDlg?.remove(); call.askDlg = null; closePointerPip(); }
       if (Array.isArray(o.pt) && call.guidedBy && call.sharing) pointed(o.pt[0], o.pt[1], o.pt[2]);
       callScreen();
     } catch {}
@@ -1538,6 +1578,7 @@ function tickCall() {
 function teardown() {
   if (!call) return;
   call.askDlg?.remove();
+  closePointerPip();
   call.screenTrack?.stop();
   clearTimeout(call.watch); clearTimeout(call.lost); clearInterval(call.tick);
   try { call.pc?.close(); } catch {}
