@@ -465,6 +465,7 @@ function renderHeader() {
   $('composer').classList.toggle('hidden', ended);
   $('acallbtn').classList.toggle('hidden', !c.call?.a || ended);
   $('vcallbtn').classList.toggle('hidden', !c.call?.v || ended);
+  $('scrbtn').classList.toggle('hidden', !c.call?.v || ended || !navigator.mediaDevices?.getDisplayMedia);
   renderSd();
 }
 function leftLabel(ms) {
@@ -1032,6 +1033,24 @@ function startCall(video) {
   callScreen('Calling…');
   send({ k: 'call', chat: c.id, video });
 }
+// share my screen without a voice / video call: the screen picker first (it's the confirmation), then the request
+// (the other person sees "Wants to share their screen"; both microphones start off)
+$('scrbtn').onclick = () => startScreenOnly();
+async function startScreenOnly() {
+  if (!current || call || !navigator.mediaDevices?.getDisplayMedia) return;
+  const c = chats.find((x) => x.id === current);
+  if (!c) return;
+  let st;
+  try { st = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false }); } catch { return; }
+  if (call) { st.getTracks().forEach((t) => t.stop()); return; }
+  const t = st.getVideoTracks()[0];
+  try { t.contentHint = 'detail'; } catch {}
+  call = { id: null, chat: c.id, uid: c.uid, name: c.name, video: false, screenOnly: true, outgoing: true, pc: null, local: null, pending: [], gen: 0, retries: 0,
+    connected: false, cancelled: false, camOn: false, micOn: false, sharing: true, screenTrack: t, screenStream: st, screenSurface: t.getSettings?.().displaySurface || '' };
+  t.onended = stopShare;
+  callScreen('Calling…');
+  send({ k: 'call', chat: c.id, video: false, screen: true });
+}
 
 function callScreen(status) {
   let el = document.querySelector('.callscr');
@@ -1047,7 +1066,7 @@ function callScreen(status) {
   el.querySelector('.st').innerHTML = esc(status ?? el.querySelector('.st').textContent) + (call?.theirSig != null ? bars(call.theirSig) : '');
   const ctl = el.querySelector('.ctl');
   if (ring && !call) {
-    ctl.innerHTML = `<button class="end" data-a="dec" title="Decline">${iconUse('i-end')}</button><button class="ans" data-a="ans" title="Answer">${iconUse(ring.video ? 'i-video' : 'i-call')}</button>`;
+    ctl.innerHTML = `<button class="end" data-a="dec" title="Decline">${iconUse('i-end')}</button><button class="ans" data-a="ans" title="Answer">${iconUse(ring.screen ? 'i-screen' : ring.video ? 'i-video' : 'i-call')}</button>`;
   } else if (call.guiding && call.theirScreen) {
     // pointing: only the pointer button (stops it), End call and the pointer colours stay; their screen sits above them
     ctl.innerHTML = `<button data-a="guide" class="off" title="Stop pointing">${iconUse('i-point')}</button>
@@ -1377,26 +1396,35 @@ async function callGo(m) {
   } else {
     if (!ring || ring.id !== m.id) return;
     stopRing();
-    call = { id: m.id, chat: m.chat, uid: m.uid, name: m.name, video: m.video, outgoing: false, pending: [], gen: 0, retries: 0, connected: false, camOn: m.video, micOn: true, ice: m.ice };
+    call = { id: m.id, chat: m.chat, uid: m.uid, name: m.name, video: m.video, screenOnly: !!m.screen, outgoing: false, pending: [], gen: 0, retries: 0, connected: false,
+      camOn: m.video, micOn: !m.screen, ice: m.ice };
     ring = null;
   }
   callScreen(m.outgoing ? 'Calling…' : 'Connecting…');
   try {
     call.local = await getMedia(call.video);
   } catch {
-    callErr('FrostApp Web needs your microphone for calls. Allow it in the browser and try again.');
-    if (call?.id) send({ k: 'cend', id: call.id });
-    teardown(); return;
+    // a screen share goes on without a microphone
+    if (!call?.screenOnly) {
+      callErr('FrostApp Web needs your microphone for calls. Allow it in the browser and try again.');
+      if (call?.id) send({ k: 'cend', id: call.id });
+      teardown(); return;
+    }
+    call.local = new MediaStream();
   }
   if (!call) return;
+  if (call.screenOnly) call.local.getAudioTracks().forEach((t) => { t.enabled = false; });
   call.camOn = call.local.getVideoTracks().length > 0;
-  document.querySelector('.callscr .local').srcObject = call.local;
+  const lv = document.querySelector('.callscr .local');
+  lv.srcObject = call.sharing ? call.screenStream : call.local;
+  if (call.sharing) lv.style.transform = 'none';
   const pc = call.pc = newPc();
   if (call.outgoing) {
     // as the app: audio, plus a video slot from the start (so the camera can come on later), and the "ctl" channel
-    pc.addTrack(call.local.getAudioTracks()[0], call.local);
-    const vt = call.local.getVideoTracks()[0];
-    if (vt) pc.addTrack(vt, call.local); else pc.addTransceiver('video', { direction: 'sendrecv' });
+    const a0 = call.local.getAudioTracks()[0];
+    if (a0) pc.addTrack(a0, call.local); else pc.addTransceiver('audio', { direction: 'sendrecv' });
+    const vt = call.sharing ? call.screenTrack : call.local.getVideoTracks()[0];
+    if (vt) pc.addTrack(vt, call.sharing ? call.screenStream : call.local); else pc.addTransceiver('video', { direction: 'sendrecv' });
     attachCtl(pc.createDataChannel('ctl'));
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
@@ -1405,7 +1433,8 @@ async function callGo(m) {
     await pc.setRemoteDescription({ type: 'offer', sdp: m.offer });
     const trs = pc.getTransceivers();
     const at = trs.find((t) => t.receiver.track?.kind === 'audio'), vtr = trs.find((t) => t.receiver.track?.kind === 'video');
-    if (at) { at.direction = 'sendrecv'; await at.sender.replaceTrack(call.local.getAudioTracks()[0]); }
+    const a0 = call.local.getAudioTracks()[0];
+    if (at) { at.direction = 'sendrecv'; if (a0) await at.sender.replaceTrack(a0); }
     const vt = call.local.getVideoTracks()[0];
     if (vtr) { vtr.direction = 'sendrecv'; if (vt) await vtr.sender.replaceTrack(vt); }
     const ans = await pc.createAnswer();
@@ -1621,8 +1650,8 @@ function callErr(msg) {
 // a call ringing on the phone rings here too: answer here, or decline
 function incomingRing(m) {
   if (call || (ring && ring.id === m.id)) return;
-  ring = { id: m.id, chat: m.chat, uid: m.uid, name: m.name, video: m.video };
-  callScreen(`Incoming ${m.video ? 'video' : 'voice'} call`);
+  ring = { id: m.id, chat: m.chat, uid: m.uid, name: m.name, video: m.video, screen: !!m.screen };
+  callScreen(m.screen ? 'Wants to share their screen' : `Incoming ${m.video ? 'video' : 'voice'} call`);
   startRing();
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('FrostApp', { body: 'Incoming call', icon: '../icon.svg', tag: 'frostapp-call' });
 }
