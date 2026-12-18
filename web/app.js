@@ -302,25 +302,46 @@ $('devbtn').onclick = () => devicesDialog();
 // Invite a friend (as the phone's): the Android download page, shared from this computer
 const INVITE_URL = 'https://chandu970423.github.io/FrostApp-releases/';
 const INVITE_TEXT = "I'm using FrostApp for private chats: messages scramble themselves on screen and leave the server once they're delivered. Get it for Android here: " + INVITE_URL;
-async function copyText(t, what) {
-  try { await navigator.clipboard.writeText(t); toast(`${what} copied`); } catch { toast('Couldn’t copy: select it and copy it yourself'); }
+// Copies [t]: the clipboard API, else the old way (a hidden text box), which also works where the API is refused.
+async function copyText(t, what, quiet) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; } catch {}
+  if (!ok) {
+    const ta = document.createElement('textarea');
+    ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:-1000px;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand('copy'); } catch {}
+    ta.remove();
+  }
+  if (!quiet) toast(ok ? `${what} copied` : 'Couldn’t copy: select the link and copy it yourself');
+  return ok;
 }
-$('invitebtn').onclick = () => {
+$('invitebtn').onclick = async () => {
+  // the link goes to the clipboard at once, so it can be pasted anywhere even if no share sheet opens
+  const copied = await copyText(INVITE_URL, 'Link', true);
   const d = document.createElement('div'); d.className = 'dlg';
   d.innerHTML = `<div class="card"><h3>Invite a friend</h3>
     <div style="font-size:14px;color:var(--muted)">Share FrostApp’s download page for Android: it has the download button and the install steps.</div>
     <input class="link" readonly value="${esc(INVITE_URL)}">
+    <div class="copied" style="font-size:13px;color:var(--primary);min-height:18px">${copied ? '✓ Link copied: paste it anywhere' : ''}</div>
     <div class="btns">${navigator.share ? '<button data-a="share">Share…</button>' : ''}<button data-a="msg">Copy message</button><button data-a="link">Copy link</button><button data-a="close">Close</button></div></div>`;
   const inp = d.querySelector('input'); inp.onclick = () => inp.select();
+  const note = d.querySelector('.copied');
   d.querySelector('.btns').onclick = async (e) => {
     const a = e.target.closest('button')?.dataset.a;
-    if (a === 'share') { try { await navigator.share({ title: 'FrostApp', text: INVITE_TEXT }); d.remove(); } catch {} }
-    else if (a === 'msg') copyText(INVITE_TEXT, 'Message');
-    else if (a === 'link') copyText(INVITE_URL, 'Link');
+    if (a === 'share') {
+      // copied first too, in case the share sheet doesn't open (some systems have none) or is closed
+      const ok = await copyText(INVITE_URL, 'Link', true);
+      if (ok) note.textContent = '✓ Link copied: paste it anywhere';
+      try { await navigator.share({ title: 'FrostApp', text: INVITE_TEXT }); }
+      catch (err) { if (err?.name !== 'AbortError') toast(ok ? 'Sharing didn’t open here: the link is copied, paste it anywhere' : 'Sharing didn’t open here: copy the link instead'); }
+    } else if (a === 'msg') { if (await copyText(INVITE_TEXT, 'Message')) note.textContent = '✓ Message with the link copied: paste it anywhere'; }
+    else if (a === 'link') { if (await copyText(INVITE_URL, 'Link')) note.textContent = '✓ Link copied: paste it anywhere'; }
     else if (a === 'close') d.remove();
   };
   d.onclick = (e) => { if (e.target === d) d.remove(); };
   document.body.appendChild(d);
+  if (!copied) inp.select();
 };
 $('themebtn').onclick = () => {
   if (!themeData) return;
