@@ -301,7 +301,7 @@ function applyDoodle() {
 applyDoodle();
 $('devbtn').onclick = () => devicesDialog();
 // Invite a friend (as the phone's): the Android download page, shared from this computer
-const INVITE_URL = 'https://chandu970423.github.io/FrostApp-releases/';
+const INVITE_URL = 'https://www.frostapp.in/';
 const INVITE_TEXT = "I'm using FrostApp for private chats: messages scramble themselves on screen and leave the server once they're delivered. Get it for Android here: " + INVITE_URL;
 // Copies [t]: the clipboard API, else the old way (a hidden text box), which also works where the API is refused.
 async function copyText(t, what, quiet) {
