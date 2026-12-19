@@ -214,6 +214,10 @@
   .step .ic svg { width: 26px; height: 26px; stroke: var(--primary); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .step h3 { font-size: clamp(1.35rem, 2.6vw, 1.8rem); margin: 0 0 10px; letter-spacing: -.3px; line-height: 1.2; }
   .step p { color: var(--muted); margin: 0; font-size: 1.05rem; max-width: 34em; }
+  .step ul.points { color: var(--muted); margin: 12px 0 0; padding: 0; list-style: none; max-width: 34em; font-size: 1rem; }
+  .step ul.points li { position: relative; padding-left: 20px; margin: 6px 0; }
+  .step ul.points li::before { content: ""; position: absolute; left: 4px; top: .6em; width: 7px; height: 7px; border-radius: 50%; background: var(--primary); }
+  .step ul.points b { color: var(--text); font-weight: 600; }
   .screen { position: relative; }
   .scene { position: absolute; inset: 0; display: flex; flex-direction: column; opacity: 0; transform: scale(.97); transition: opacity .45s ease, transform .45s ease; pointer-events: none; }
   .scene.on { opacity: 1; transform: none; pointer-events: auto; }
@@ -420,14 +424,29 @@
       <div class="step" data-scene="disguise">
         <div class="ic"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h.01M12 11h.01M15 11h.01M9 14h.01M12 14h.01M15 14h.01M9 17h6"/></svg></div>
         <span class="tag">Disguise</span>
-        <h3>Looks like a calculator</h3>
-        <p>Swap the app's icon for a working calculator, notes or weather app. Only your PIN, typed in the right place, opens FrostApp. Recent apps never show its real name.</p>
+        <h3>Looks like a calculator, notes or weather app</h3>
+        <p>Swap the app's icon for one that really works. Only your PIN, typed in the right place, opens FrostApp.</p>
+        <ul class="points">
+          <li><b>Calculator:</b> type your PIN, then = (or another key you choose)</li>
+          <li><b>Notes:</b> a new note that's just your PIN opens it, and is never saved</li>
+          <li><b>Weather:</b> real forecasts; type your PIN as a city name</li>
+          <li>Recent apps show the disguise's name and icon, never FrostApp, and notifications can be disguised to match</li>
+          <li>Anything else typed there is just a sum, a note or a city</li>
+        </ul>
       </div>
       <div class="step" data-scene="locks">
         <div class="ic"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
         <span class="tag">Locks</span>
         <h3>PINs, fingerprint, hidden chats</h3>
-        <p>Lock the app, lock single chats, or hide chats from the list entirely. A second PIN can open a harmless-looking version of the app, and another can wipe it.</p>
+        <p>Lock the app, lock single chats, or hide chats from the list entirely.</p>
+        <ul class="points">
+          <li><b>Fake PIN:</b> opens a complete, separate copy of the app with harmless chats you set up; nothing done there reaches anyone</li>
+          <li><b>Wipe PIN:</b> clears FrostApp from the phone (and, if you choose, from the server too) without a word</li>
+          <li><b>Panic switch:</b> shake the phone or triple-tap to jump straight to the fake chats</li>
+          <li><b>Locks itself</b> when you leave the app or lock your phone</li>
+          <li><b>Wrong PIN selfie:</b> after a few wrong tries, a silent photo of whoever tried</li>
+          <li><b>Chat locks:</b> a PIN or fingerprint for single chats, and hidden chats only your PIN reveals</li>
+        </ul>
       </div>
       <div class="step" data-scene="vanish">
         <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
@@ -437,9 +456,16 @@
       </div>
       <div class="step" data-scene="offline">
         <div class="ic"><svg viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".8"/><path d="M3 3l18 18"/></svg></div>
-        <span class="tag">Offline</span>
+        <span class="tag">Offline · Nearby</span>
         <h3>Works with no internet</h3>
-        <p>When you're close together, chat, call and send files of any size phone to phone over Bluetooth and Wi-Fi, without any network at all.</p>
+        <p>When you're close together, phones talk directly over Bluetooth and Wi-Fi, without any network at all.</p>
+        <ul class="points">
+          <li><b>Everything works:</b> messages, photos, voice notes, voice and video calls and stories</li>
+          <li><b>Files of any size</b>, phone to phone, even ones too big to send online</li>
+          <li><b>Connect nearby</b> in a chat: both phones find each other and connect by themselves</li>
+          <li><b>Never chatted?</b> Scan each other's Nearby code</li>
+          <li>Keeps going in the background, and everything syncs when the internet is back</li>
+        </ul>
       </div>
       <div class="step" data-scene="temp">
         <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 9h8M8 13h5"/></svg></div>
