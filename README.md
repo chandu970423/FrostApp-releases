@@ -1,6 +1,6 @@
 # FrostApp releases
 
-Signed APKs for the FrostApp Android app (formerly Stealth). The in-app updater checks the latest release here.
+Signed APKs for the FrostApp Android app. The in-app updater checks the latest release here.
 
 - Download page with install steps: https://www.frostapp.in/
 - FrostApp Web: https://www.frostapp.in/web/
