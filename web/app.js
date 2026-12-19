@@ -1125,10 +1125,10 @@ function bars(n) {
   const col = n <= 1 ? '#E53935' : n === 2 ? '#F9A825' : '#43A047';
   return `<span class="bars4">${[1, 2, 3, 4].map((k) => `<i style="height:${k * 25}%;${k <= n ? `background:${col}` : ''}"></i>`).join('')}</span>`;
 }
+// The call screen goes at once (a new call can ring straight away); why it ended shows as a toast.
 function closeCallScreen(text) {
-  const el = document.querySelector('.callscr');
-  if (!el) return;
-  if (text) { el.querySelector('.st').textContent = text; el.querySelector('.ctl').innerHTML = ''; setTimeout(() => el.remove(), 2200); } else el.remove();
+  document.querySelector('.callscr')?.remove();
+  if (text) toast(text);
 }
 
 async function callAction(a) {
