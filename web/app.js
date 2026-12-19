@@ -191,6 +191,7 @@ function handle(m) {
       renderMe();
       if (current) { send({ k: 'open', chat: current }); setTimeout(() => { hereOn = false; hereNow(); }, 300); }
       send({ k: 'stories' });
+      offerNotifications();
       break;
     }
     case 'pic': pics.set(m.uid, `data:image/jpeg;base64,${m.d}`); renderMe(); renderChats(); if (current) renderHeader(); break;
@@ -794,7 +795,7 @@ function notifyNew() {
   chats.forEach((c) => { const was = unreadSeen.get(c.id) ?? c.unread; if (c.unread > was && (c.id !== current || document.hidden)) fresh += c.unread - was; unreadSeen.set(c.id, c.unread); });
   const total = chats.reduce((a, c) => a + (c.unread || 0), 0);
   document.title = total ? `(${total}) FrostApp Web` : 'FrostApp Web';
-  if (fresh && 'Notification' in window && Notification.permission === 'granted' && document.hidden) {
+  if (fresh && 'Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
     new Notification('FrostApp', { body: fresh === 1 ? 'New message' : `${fresh} new messages`, icon: '../icon.svg', tag: 'frostapp' });
   }
 }
@@ -1655,7 +1656,27 @@ function incomingRing(m) {
   ring = { id: m.id, chat: m.chat, uid: m.uid, name: m.name, video: m.video, screen: !!m.screen };
   callScreen(m.screen ? 'Wants to share their screen' : `Incoming ${m.video ? 'video' : 'voice'} call`);
   startRing();
-  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') new Notification('FrostApp', { body: 'Incoming call', icon: '../icon.svg', tag: 'frostapp-call' });
+  // a pop-up on the computer whenever this page isn't in front (another window, minimised, another tab); it stays until
+  // the ringing stops, and clicking it brings FrostApp Web forward to answer
+  if ((document.hidden || !document.hasFocus()) && 'Notification' in window && Notification.permission === 'granted') {
+    try {
+      const n = new Notification('FrostApp', { body: m.screen ? 'Wants to share their screen' : `Incoming ${m.video ? 'video' : 'voice'} call`,
+        icon: '../icon.svg', tag: 'frostapp-call', requireInteraction: true });
+      n.onclick = () => { window.focus(); n.close(); };
+      ring.note = n;
+    } catch {}
+  }
+}
+// once, after linking: offer the pop-ups for incoming calls (the browser asks only after a click)
+function offerNotifications() {
+  if (!('Notification' in window) || Notification.permission !== 'default' || localStorage.getItem('frostapp-notif-asked')) return;
+  localStorage.setItem('frostapp-notif-asked', '1');
+  ask('Show a pop-up on this computer for incoming calls (and new messages) when FrostApp Web isn’t in front? It never shows what a message says.',
+    'Allow', 'Not now', async (ok) => {
+      if (!ok) return;
+      const p = await Notification.requestPermission();
+      toast(p === 'granted' ? 'Pop-ups are on' : 'Pop-ups are off: turn them on in the browser’s site settings');
+    });
 }
 function ringEnded(id) {
   if (!ring || ring.id !== id || ring.answered) return; // answered here: the phone stopped ringing for us
@@ -1689,5 +1710,5 @@ function startRing() {
     beep(); ringCtx.iv = setInterval(beep, 2500);
   } catch {}
 }
-function stopRing() { if (ringCtx) { clearInterval(ringCtx.iv); ringCtx.close().catch(() => {}); ringCtx = null; } }
+function stopRing() { try { ring?.note?.close(); } catch {} if (ringCtx) { clearInterval(ringCtx.iv); ringCtx.close().catch(() => {}); ringCtx = null; } }
 window.addEventListener('beforeunload', () => { if (call?.id) send({ k: 'cend', id: call.id }); });
