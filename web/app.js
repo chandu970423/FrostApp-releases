@@ -465,7 +465,7 @@ function renderHeader() {
   $('composer').classList.toggle('hidden', ended);
   $('acallbtn').classList.toggle('hidden', !c.call?.a || ended);
   $('vcallbtn').classList.toggle('hidden', !c.call?.v || ended);
-  $('scrbtn').classList.toggle('hidden', !c.call?.v || ended || !navigator.mediaDevices?.getDisplayMedia);
+  $('scrbtn').classList.toggle('hidden', !canShareTo(c) || ended || !navigator.mediaDevices?.getDisplayMedia);
   renderSd();
 }
 function leftLabel(ms) {
@@ -1033,6 +1033,8 @@ function startCall(video) {
   callScreen('Calling…');
   send({ k: 'call', chat: c.id, video });
 }
+// may I share my screen with them? (temporary chats: only when they allow it; an older phone app doesn't say: as video)
+const canShareTo = (c) => !!(c?.call && (c.call.s ?? c.call.v));
 // share my screen without a voice / video call: the screen picker first (it's the confirmation), then the request
 // (the other person sees "Wants to share their screen"; both microphones start off)
 $('scrbtn').onclick = () => startScreenOnly();
@@ -1075,7 +1077,7 @@ function callScreen(status) {
       <div class="pcolors">${PT_COLORS.map((c) => `<i data-c="${c}" class="${c === ptColor() ? 'on' : ''}" style="background:${c}" title="Pointer colour"></i>`).join('')}</div>`;
     ctl.querySelectorAll('.pcolors i').forEach((i) => { i.onclick = () => { localStorage.setItem(PT_KEY, i.dataset.c); callScreen(); }; });
   } else {
-    const canShare = !!navigator.mediaDevices?.getDisplayMedia && call.pc;
+    const canShare = !!navigator.mediaDevices?.getDisplayMedia && call.pc && (call.sharing || canShareTo(chats.find((x) => x.id === call.chat)));
     ctl.innerHTML = `<button data-a="mic" class="${call.micOn ? '' : 'off'}" title="Microphone">${iconUse(call.micOn ? 'i-mic' : 'i-micoff')}</button>
       <button data-a="cam" class="${call.camOn ? '' : 'off'}" title="Camera">${iconUse(call.camOn ? 'i-video' : 'i-videooff')}</button>
       ${canShare ? `<button data-a="share" class="${call.sharing ? 'off' : ''}" title="${call.sharing ? 'Stop sharing your screen' : 'Share your screen'}">${iconUse('i-screen')}</button>` : ''}
