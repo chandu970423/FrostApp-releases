@@ -1430,6 +1430,7 @@ async function callGo(m) {
     const vt = call.sharing ? call.screenTrack : call.local.getVideoTracks()[0];
     if (vt) pc.addTrack(vt, call.sharing ? call.screenStream : call.local); else pc.addTransceiver('video', { direction: 'sendrecv' });
     attachCtl(pc.createDataChannel('ctl'));
+    preferVp8(pc);
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     send({ k: 'csig', id: call.id, t: 'offer', sdp: pc.localDescription.sdp });
@@ -1441,6 +1442,7 @@ async function callGo(m) {
     if (at) { at.direction = 'sendrecv'; if (a0) await at.sender.replaceTrack(a0); }
     const vt = call.local.getVideoTracks()[0];
     if (vtr) { vtr.direction = 'sendrecv'; if (vt) await vtr.sender.replaceTrack(vt); }
+    preferVp8(pc);
     const ans = await pc.createAnswer();
     await pc.setLocalDescription(ans);
     send({ k: 'csig', id: call.id, t: 'answer', sdp: pc.localDescription.sdp });
@@ -1478,6 +1480,7 @@ async function takeMoveOffer(m) {
   if (at && !at.sender.track) { at.direction = 'sendrecv'; await at.sender.replaceTrack(call.local.getAudioTracks()[0]); }
   const vt = call.sharing ? call.screenTrack : call.local.getVideoTracks()[0];
   if (vtr) { vtr.direction = 'sendrecv'; if (vt && !vtr.sender.track) await vtr.sender.replaceTrack(vt); }
+  preferVp8(pc);
   const a = await pc.createAnswer();
   // the same encryption role my phone had on this call
   const su = call.moveSetup; call.moveSetup = null;
@@ -1487,6 +1490,22 @@ async function takeMoveOffer(m) {
   applySpeaker();
 }
 
+// Firefox decodes phones' hardware H.264 badly (the picture freezes after a while): ask for VP8, which it decodes natively
+// and every phone can send. Chrome / Edge keep the phone's own choice.
+const IS_FIREFOX = /firefox/i.test(navigator.userAgent);
+function preferVp8(pc) {
+  if (!IS_FIREFOX || !window.RTCRtpReceiver?.getCapabilities) return;
+  try {
+    const all = RTCRtpReceiver.getCapabilities('video')?.codecs || [];
+    const vp8 = all.filter((c) => /vp8/i.test(c.mimeType));
+    if (!vp8.length) return;
+    const order = [...vp8, ...all.filter((c) => !/vp8/i.test(c.mimeType))];
+    pc.getTransceivers().forEach((t) => {
+      const k = t.receiver.track?.kind;
+      if (k === 'video' && t.setCodecPreferences && t.currentDirection !== 'stopped') t.setCodecPreferences(order);
+    });
+  } catch {}
+}
 function flushIce() { const p = call.pending; call.pending = []; p.forEach((c) => call.pc.addIceCandidate(c).catch(() => {})); }
 
 async function callSignal(m) {
