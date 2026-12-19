@@ -1094,10 +1094,51 @@ function callScreen(status) {
   el.classList.toggle('vid', !!theirVideo);
   el.querySelector('.remote').classList.toggle('hidden', !theirVideo);
   el.querySelector('.local').classList.toggle('hidden', !(call?.camOn || call?.sharing));
+  if (el.classList.contains('guiding') !== !!call?.guiding) requestAnimationFrame(() => refreshRemote());
   el.classList.toggle('guiding', !!call?.guiding);
   el.classList.toggle('guided', !!(call?.guidedBy && call?.sharing));
   el.classList.toggle('theirscreen', !!call?.theirScreen);
   el.querySelector('.remote').onclick = (e) => { if (call?.guiding) pointAt(e); };
+}
+// Firefox can stop drawing a call's video after its size changes (the pointing layout, full screen) while frames still
+// arrive: hand the stream to the player again (Chrome / Edge don't need it)
+function refreshRemote() {
+  const v = document.querySelector('.callscr .remote');
+  if (!IS_FIREFOX || !v || !call?.remote) return;
+  call.refreshedAt = Date.now();
+  v.srcObject = null; v.srcObject = call.remote;
+  v.play().catch(() => {});
+}
+// …and if it stops anyway: frames decoded but none drawn for 2 s → the same
+async function watchRemote(c0) {
+  const v = document.querySelector('.callscr .remote');
+  if (!IS_FIREFOX || !v || !c0.theirVideo || v.classList.contains('hidden') || !c0.pc) return;
+  let dec = null;
+  try { (await c0.pc.getStats()).forEach((r) => { if (r.type === 'inbound-rtp' && r.kind === 'video') dec = r.framesDecoded; }); } catch {}
+  const painted = v.mozPaintedFrames ?? v.getVideoPlaybackQuality?.().totalVideoFrames;
+  if (dec == null || painted == null) return;
+  const w = c0.watch2 || (c0.watch2 = { dec, painted, at: Date.now() });
+  if (painted !== w.painted || dec < w.dec) { c0.watch2 = { dec, painted, at: Date.now() }; return; }
+  if (dec - w.dec >= 3 && Date.now() - w.at >= 2000 && Date.now() - (c0.refreshedAt || 0) > 5000) { refreshRemote(); c0.watch2 = null; }
+}
+// only when a debug build of the app asks (dgOn): what this browser receives and draws, for its log
+async function sendDiag(c0) {
+  try {
+    const v = document.querySelector('.callscr .remote');
+    const st = await c0.pc.getStats();
+    let i = null, cp = null;
+    st.forEach((r) => { if (r.type === 'inbound-rtp' && r.kind === 'video') i = r; if (r.type === 'candidate-pair' && r.nominated) cp = r; });
+    const pick = (o, ks) => Object.fromEntries(ks.filter((k) => o && o[k] !== undefined).map((k) => [k, o[k]]));
+    const r = v?.getBoundingClientRect();
+    ctlSend({ dg: {
+      ua: navigator.userAgent.replace(/^.*\) /, ''), codec: i && st.get(i.codecId)?.mimeType,
+      ...pick(i, ['framesReceived', 'framesDecoded', 'framesDropped', 'keyFramesDecoded', 'frameWidth', 'frameHeight', 'framesPerSecond', 'packetsReceived',
+        'packetsLost', 'bytesReceived', 'nackCount', 'pliCount', 'firCount', 'freezeCount', 'totalFreezesDuration', 'jitter', 'decoderImplementation']),
+      rtt: cp?.currentRoundTripTime, painted: v?.mozPaintedFrames ?? v?.getVideoPlaybackQuality?.().totalVideoFrames,
+      vw: v?.videoWidth, vh: v?.videoHeight, box: r ? `${Math.round(r.width)}x${Math.round(r.height)}` : null, ready: v?.readyState, paused: v?.paused,
+      hidden: v?.classList.contains('hidden'), guiding: !!c0.guiding, docHidden: document.hidden, refreshed: c0.refreshedAt || 0,
+    } });
+  } catch {}
 }
 function bars(n) {
   const col = n <= 1 ? '#E53935' : n === 2 ? '#F9A825' : '#43A047';
@@ -1352,6 +1393,7 @@ function attachCtl(dc) {
         if (was && !call.theirScreen) call.guiding = false;
       }
       if (o.mv === 1 && !call.theirMv) { call.theirMv = true; infoToPhone(); }
+      if (o.dgOn === 1) call.diag = true; // a debug build of the app asks for video stats (see sendDiag)
       if (o.hi === 1) sendCtl(); // their call moved to another device of theirs: it needs my state
       // pointing at a shared screen
       if (o.gd === 'ask') {
@@ -1620,6 +1662,8 @@ function tickCall() {
     if (st && c0.pc.connectionState === 'connected') st.innerHTML = c0.theirHold
       ? `On hold · ${esc(c0.name)} is on another call`
       : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${c0.theirSig != null ? bars(c0.theirSig) : ''}`;
+    watchRemote(c0);
+    if (c0.diag && s % 2 === 0) sendDiag(c0);
     // they're on another call: a soft double beep every few seconds
     if (c0.theirHold && s % 4 === 0) holdBeep();
     // my signal bars, from the connection's round trip (sent to them over "ctl", as the app does)
@@ -1732,3 +1776,5 @@ function startRing() {
 }
 function stopRing() { try { ring?.note?.close(); } catch {} if (ringCtx) { clearInterval(ringCtx.iv); ringCtx.close().catch(() => {}); ringCtx = null; } }
 window.addEventListener('beforeunload', () => { if (call?.id) send({ k: 'cend', id: call.id }); });
+// full screen in or out resizes their video too
+document.addEventListener('fullscreenchange', () => { if (call) requestAnimationFrame(() => refreshRemote()); });
