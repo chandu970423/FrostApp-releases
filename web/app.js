@@ -466,7 +466,7 @@ function renderHeader() {
   $('composer').classList.toggle('hidden', ended);
   $('acallbtn').classList.toggle('hidden', !c.call?.a || ended);
   $('vcallbtn').classList.toggle('hidden', !c.call?.v || ended);
-  $('scrbtn').classList.toggle('hidden', !canShareTo(c) || ended || !navigator.mediaDevices?.getDisplayMedia);
+  $('scrbtn')?.classList.toggle('hidden', !canShareTo(c) || ended || !navigator.mediaDevices?.getDisplayMedia);
   renderSd();
 }
 function leftLabel(ms) {
@@ -1038,7 +1038,8 @@ function startCall(video) {
 const canShareTo = (c) => !!(c?.call && (c.call.s ?? c.call.v));
 // share my screen without a voice / video call: the screen picker first (it's the confirmation), then the request
 // (the other person sees "Wants to share their screen"; both microphones start off)
-$('scrbtn').onclick = () => startScreenOnly();
+// (an older cached page has no screen button: the rest still works)
+if ($('scrbtn')) $('scrbtn').onclick = () => startScreenOnly();
 async function startScreenOnly() {
   if (!current || call || !navigator.mediaDevices?.getDisplayMedia) return;
   const c = chats.find((x) => x.id === current);
