@@ -1474,10 +1474,10 @@ async function callGo(m) {
     attachCtl(pc.createDataChannel('ctl'));
     preferVp8(pc);
     const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
+    await pc.setLocalDescription({ type: 'offer', sdp: noTcc(offer.sdp) });
     send({ k: 'csig', id: call.id, t: 'offer', sdp: pc.localDescription.sdp });
   } else {
-    await pc.setRemoteDescription({ type: 'offer', sdp: m.offer });
+    await pc.setRemoteDescription({ type: 'offer', sdp: noTcc(m.offer) });
     const trs = pc.getTransceivers();
     const at = trs.find((t) => t.receiver.track?.kind === 'audio'), vtr = trs.find((t) => t.receiver.track?.kind === 'video');
     const a0 = call.local.getAudioTracks()[0];
@@ -1516,7 +1516,7 @@ async function moveIn(m) {
 async function takeMoveOffer(m) {
   const pc = call.pc;
   call.moving = 0;
-  await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+  await pc.setRemoteDescription({ type: 'offer', sdp: noTcc(m.sdp) });
   const trs = pc.getTransceivers();
   const at = trs.find((t) => t.receiver.track?.kind === 'audio'), vtr = trs.find((t) => t.receiver.track?.kind === 'video');
   if (at && !at.sender.track) { at.direction = 'sendrecv'; await at.sender.replaceTrack(call.local.getAudioTracks()[0]); }
@@ -1535,6 +1535,10 @@ async function takeMoveOffer(m) {
 // Firefox decodes phones' hardware H.264 badly (the picture freezes after a while): ask for VP8, which it decodes natively
 // and every phone can send. Chrome / Edge keep the phone's own choice.
 const IS_FIREFOX = /firefox/i.test(navigator.userAgent);
+// Firefox's transport-cc feedback makes the phone's bandwidth estimate sink whenever the picture is still (a shared
+// screen) until the phone's video pauses and the picture freezes: leave transport-cc out for Firefox, so the phone
+// goes by Firefox's REMB reports, which stay steady. Used on every offer made or taken here.
+function noTcc(sdp) { return IS_FIREFOX ? sdp.split('\r\n').filter((l) => !/transport-cc|transport-wide-cc/.test(l)).join('\r\n') : sdp; }
 function preferVp8(pc) {
   if (!IS_FIREFOX || !window.RTCRtpReceiver?.getCapabilities) return;
   try {
@@ -1568,7 +1572,7 @@ async function callSignal(m) {
     case 'reoffer':
       if (!call.outgoing && m.gen > call.gen) {
         call.gen = m.gen;
-        await pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
+        await pc.setRemoteDescription({ type: 'offer', sdp: noTcc(m.sdp) });
         const a = await pc.createAnswer(); await pc.setLocalDescription(a);
         send({ k: 'csig', id: call.id, t: 'reanswer', sdp: pc.localDescription.sdp, gen: m.gen });
       }
@@ -1581,7 +1585,7 @@ async function callSignal(m) {
       if (m.gen > (call.theirMove || 0)) {
         call.theirMove = m.gen;
         try {
-          const o = await pc.createOffer({ iceRestart: true }); await pc.setLocalDescription(o);
+          const o = await pc.createOffer({ iceRestart: true }); await pc.setLocalDescription({ type: 'offer', sdp: noTcc(o.sdp) });
           send({ k: 'csig', id: call.id, t: 'mvoffer', sdp: pc.localDescription.sdp, gen: m.gen });
         } catch {}
       }
@@ -1599,7 +1603,7 @@ async function freshAttempt(force) {
   const gen = call.gen + 1;
   try {
     const o = await call.pc.createOffer({ iceRestart: true });
-    await call.pc.setLocalDescription(o);
+    await call.pc.setLocalDescription({ type: 'offer', sdp: noTcc(o.sdp) });
     call.gen = gen;
     send({ k: 'csig', id: call.id, t: 'reoffer', sdp: call.pc.localDescription.sdp, gen });
   } catch {}
