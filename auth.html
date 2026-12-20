@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>FrostApp Account Action</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:440px;margin:64px auto;padding:0 20px;line-height:1.5;color:#0f172a;background:#f1f5f9}
+    .card{background:#fff;padding:28px;border-radius:16px;box-shadow:0 4px 20px rgba(15,23,42,.08)}
+    h1{font-size:22px;margin:0 0 8px}
+    p{margin:8px 0 16px;color:#475569;font-size:15px}
+    label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+    input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px}
+    button{margin-top:16px;width:100%;padding:11px;border:0;border-radius:10px;background:#0284c7;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+    button:disabled{opacity:.6;cursor:default}
+    .ok{color:#059669;font-weight:600}
+    .err{color:#dc2626;font-size:14px;margin-top:10px}
+    a{color:#0284c7;text-decoration:none}
+    .foot{margin-top:20px;font-size:13px;text-align:center}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1 id="title">FrostApp</h1>
+    <p id="msg">Processing your request…</p>
+    <form id="resetForm" hidden>
+      <label for="pwd">New password</label>
+      <input id="pwd" type="password" minlength="8" autocomplete="new-password" required placeholder="At least 8 characters">
+      <label for="pwd2">Confirm new password</label>
+      <input id="pwd2" type="password" minlength="8" autocomplete="new-password" required placeholder="Repeat password">
+      <button id="submitBtn" type="submit">Save password</button>
+    </form>
+    <div id="err" class="err" hidden></div>
+    <div class="foot"><a href="https://www.frostapp.in/">Back to FrostApp</a></div>
+  </div>
+  <script>
+    (async () => {
+      const params = new URLSearchParams(location.search);
+      const mode = params.get("mode");
+      const oobCode = params.get("oobCode");
+      const apiKey = params.get("apiKey");
+      const title = document.getElementById("title");
+      const msg = document.getElementById("msg");
+      const err = document.getElementById("err");
+      const form = document.getElementById("resetForm");
+
+      function showErr(text) { err.textContent = text; err.hidden = false; }
+      async function post(endpoint, body) {
+        const res = await fetch(`https://identitytoolkit.googleapis.com/v1/${endpoint}?key=${encodeURIComponent(apiKey)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const code = data?.error?.message || "REQUEST_FAILED";
+          throw new Error(code.replace(/_/g, " "));
+        }
+        return data;
+      }
+
+      if (!mode || !oobCode || !apiKey) {
+        title.textContent = "Invalid link";
+        msg.textContent = "This link is missing required details or has expired. Request a new link from FrostApp.";
+        return;
+      }
+
+      try {
+        if (mode === "verifyEmail") {
+          title.textContent = "Verifying email…";
+          await post("accounts:update", { oobCode });
+          title.textContent = "Email verified";
+          msg.className = "ok";
+          msg.textContent = "Your email address is verified. Return to FrostApp and tap "I've verified".";
+        } else if (mode === "resetPassword") {
+          title.textContent = "Choose a new password";
+          const info = await post("accounts:resetPassword", { oobCode });
+          msg.textContent = info.email ? `Set a new password for ${info.email}, then return to FrostApp to finish.` : "Set a new password, then return to FrostApp to finish.";
+          form.hidden = false;
+          form.onsubmit = async (e) => {
+            e.preventDefault();
+            err.hidden = true;
+            const p1 = document.getElementById("pwd").value;
+            const p2 = document.getElementById("pwd2").value;
+            if (p1.length < 8) { showErr("Use at least 8 characters."); return; }
+            if (p1 !== p2) { showErr("Passwords don't match."); return; }
+            const btn = document.getElementById("submitBtn");
+            btn.disabled = true;
+            try {
+              await post("accounts:resetPassword", { oobCode, newPassword: p1 });
+              form.hidden = true;
+              title.textContent = "Password updated";
+              msg.className = "ok";
+              msg.textContent = "Return to FrostApp and enter this password to complete the reset.";
+            } catch (ex) {
+              btn.disabled = false;
+              showErr(ex.message || "Couldn't update password. Request a new link.");
+            }
+          };
+        } else if (mode === "recoverEmail") {
+          title.textContent = "Restoring email…";
+          await post("accounts:update", { oobCode });
+          title.textContent = "Email restored";
+          msg.className = "ok";
+          msg.textContent = "Your email change was undone. Consider changing your password in FrostApp.";
+        } else {
+          title.textContent = "Unsupported action";
+          msg.textContent = "Open FrostApp to continue.";
+        }
+      } catch (ex) {
+        title.textContent = "Link expired or invalid";
+        msg.textContent = "Request a new link from FrostApp and try again.";
+        showErr(ex.message || "Unknown error");
+      }
+    })();
+  </script>
+</body>
+</html>
