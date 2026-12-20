@@ -21,7 +21,7 @@
   "applicationCategory": "CommunicationApplication",
   "description": "Private chat app for Android: messages turn into scrambled text on screen, leave the server once delivered, and the app can hide behind a calculator, notes or weather app. App lock, view once, offline chats and calls, temporary chats and FrostApp Web.",
   "downloadUrl": "https://github.com/chandu970423/FrostApp-releases/releases/latest/download/FrostApp.apk",
-  "softwareVersion": "1.0.8"
+  "softwareVersion": "1.0.10"
 }
 </script>
 <meta name="theme-color" content="#ffffff">
@@ -33,6 +33,9 @@
     try { t = localStorage.getItem('frost-theme'); m = localStorage.getItem('frost-mode'); } catch (e) {}
     d.dataset.theme = /^(green|blue|glassy)$/.test(t) ? t : 'green';
     d.dataset.mode = /^(light|dark)$/.test(m) ? m : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    var ua = navigator.userAgent || '';
+    var isMobile = /Android|iPhone|iPad|iPod|Mobile|IEMobile|Opera Mini/i.test(ua) || (navigator.maxTouchPoints > 1 && /Mac/i.test(ua));
+    if (!isMobile) d.dataset.desktop = '1';
   })();
 </script>
 <style>
@@ -138,8 +141,10 @@
     box-shadow: 0 10px 26px color-mix(in srgb, var(--primary) 35%, transparent); transition: transform .15s ease; }
   .btn:hover { transform: translateY(-2px); }
   .btn svg { width: 20px; height: 20px; }
-  /* Open FrostApp Web: the outlined twin of the download button */
-  .btn.web { background: transparent; color: var(--primary); box-shadow: none; border: 2px solid var(--primary); padding: 13px 24px; }
+  /* Open FrostApp Web: the outlined twin of the download button — shown on PCs only, hidden on mobiles. */
+  .btn.web { display: none; background: transparent; color: var(--primary); box-shadow: none; border: 2px solid var(--primary); padding: 13px 24px; }
+  html[data-desktop="1"] .btn.web { display: inline-flex; }
+  @media (hover: none), (pointer: coarse) { html[data-desktop="1"] .btn.web { display: none; } }
   .final .cta { justify-content: center; }
   .ios { margin: 40px auto 0; max-width: 520px; padding: 24px; border-radius: 20px; background: var(--surface); border: 1px solid var(--surface-line); text-align: center; }
   .ios h3 { margin: 0 0 6px; font-size: 1.15rem; }
