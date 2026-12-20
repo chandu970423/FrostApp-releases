@@ -65,7 +65,7 @@ let phoneOffset = 0;       // phone clock − this computer's clock (for typing 
 const phoneNow = () => Date.now() + phoneOffset;
 let pres = null;           // the open chat's online / last seen / typing / dot
 let sdTimer = 0;           // the open chat's self-destruct timer (seconds), sdOpts its choices
-let sdOpts = [0, 5, 10, 30, 60, 300, 3600];
+let sdOpts = [0, 30, 60, 300, 900, 1800, 3600];
 let stories = [];
 
 // ---------------- link (QR) ----------------
