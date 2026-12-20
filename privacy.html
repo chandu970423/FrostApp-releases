@@ -13,14 +13,14 @@
 <body>
   <div class="card">
     <h1>FrostApp Privacy Policy</h1>
-    <p class="muted">Last updated: December 20, 2026</p>
+    <p class="muted">Last updated: December 21, 2026</p>
     <p>FrostApp ("we", "our") provides private messaging, voice/video calls, screen sharing, stories, offline Nearby chat, and FrostApp Web. This policy explains what data the app handles and your choices.</p>
     <h2>1. Data We Process</h2>
     <ul>
       <li><strong>Account info:</strong> Display name, email address, phone number (stored in your private profile and hashed for contact lookup), optional profile photo, and optional birthday.</li>
       <li><strong>Contacts:</strong> When you grant permission, contact phone numbers are hashed locally to find friends using FrostApp. Your address book is not stored on our servers.</li>
-      <li><strong>Messages &amp; media:</strong> End-to-end encrypted (P-256 ECDH + AES-256-GCM) when both participants use an updated version of FrostApp, with legacy fallback only until a peer upgrades. Relayed via Firebase Firestore for delivery and removed from the relay server after delivery. FrostApp also supports local display masking and app/chat locks on your device.</li>
-      <li><strong>E2EE identity keys:</strong> Public keys are stored in Firebase so peers can encrypt messages to you. Private keys are kept locally in Android Keystore and backed up encrypted with your account secret (unreadable by the server).</li>
+      <li><strong>Messages &amp; media:</strong> End-to-end encrypted (P-256 ECDH + AES-256-GCM): message text, edits, quoted replies, photos, videos, files, voice notes and locations are encrypted on your phone and can only be opened on the other person's phone. A message is never sent unencrypted; if it can't be encrypted yet, it waits on your phone until it can. Messages are relayed via Firebase Firestore and removed from the relay server once delivered. Not end-to-end encrypted: who you talk to and when, delivery and read ticks, reactions, notes, status updates (stories), profile details and call setup. FrostApp also offers on-screen masking and app/chat locks on your device.</li>
+      <li><strong>E2EE identity keys:</strong> Your public key is stored in Firebase so others can encrypt messages to you. Your private key stays on your phone, encrypted with a key held in the Android Keystore. So you can move to a new phone, it is also backed up to Firebase, locked with your account secret: a random key that only your password or recovery code can unlock. The server keeps it only in that locked form, and FrostApp signs in with a one-way value made from it, never the key itself. Choose a strong password: anyone who guessed it could unlock that backup.</li>
       <li><strong>Presence &amp; Web sessions:</strong> Online/last-seen status (toggleable in Privacy settings), signed-in device metadata (model, app version), and optional FrostApp Web session relays.</li>
       <li><strong>Calls &amp; location/media permissions:</strong> Used only when you start calls, screen sharing, Nearby offline chat, scheduled messages, or pick media/audio.</li>
       <li><strong>Abuse reports:</strong> If you report a user, FrostApp submits the reporter UID, reported UID, reason, optional chat ID, and any optional note you type. Chat messages are not uploaded automatically.</li>
@@ -30,7 +30,7 @@
     <h2>3. Data Retention &amp; Deletion</h2>
     <p>Delivered messages are removed from the relay server. You can clear local chats, block users, or permanently delete your account at any time. See <a href="delete-account.html">Account Deletion Instructions</a>.</p>
     <h2>4. Security</h2>
-    <p>All network traffic uses TLS encryption, supported chats use end-to-end encryption (P-256 ECDH + AES-256-GCM), and Firebase security rules restrict access to authorized users. Account passwords protect a wrapped account secret rather than being stored in plaintext.</p>
+    <p>All network traffic uses TLS encryption, messages and their media are end-to-end encrypted (P-256 ECDH + AES-256-GCM), and Firebase security rules restrict access to authorized users. FrostApp doesn't store your password: on your phone it unlocks your account secret, which the server keeps only in locked form.</p>
     <h2>5. Contact</h2>
     <p>Questions or privacy requests: <a href="mailto:frostappsupport@gmail.com">frostappsupport@gmail.com</a>.</p>
     <p><a href="index.html">Back to FrostApp</a></p>
